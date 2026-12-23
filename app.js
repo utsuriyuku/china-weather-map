@@ -1112,61 +1112,90 @@ function drawMiniWxIcon(c, kind, cx, cy) {
   c.restore();
 }
 
+let drawnPeaks = []; // Actually visible decluttered peaks on screen (used by hitTestPeak too)
+
 function drawPeaksLayer(c) {
+  drawnPeaks = [];
   if (!state.showPeaks || !PEAKS.length) return;
   const minPrio = state.zoom >= 3.2 ? 0 : (state.zoom >= 1.7 ? 1 : 2);
-  // Screen-space decluttering grid so mountain ranges never pile up like a swarm!
-  const cellPx = state.zoom >= 14 ? 12 : (state.zoom >= 6 ? 18 : 22);
-  const occupied = new Set();
+  // True Euclidean screen-space spacing so peaks never clump across grid boundaries!
+  const minDist = state.zoom >= 18 ? 22 : (state.zoom >= 6 ? 26 : 24);
+  const minDist2 = minDist * minDist;
   const visiblePeaks = [];
 
   c.save();
   for (let i = 0; i < PEAKS.length; i++) {
     const p = PEAKS[i];
     const isSel = state.selectedType === 'peak' && state.selectedId === p[0];
-    const isHov = state.hoveredPeak && state.hoveredPeak[0] === p[0];
-    if (!isSel && !isHov && p[6] < minPrio) continue;
+    if (!isSel && p[6] < minPrio) continue;
 
     const [sx, sy] = albersToScreen(p[8], p[9]);
     if (sx < -15 || sx > viewW + 15 || sy < -15 || sy > viewH + 15) continue;
 
-    if (!isSel && !isHov) {
-      const key = `${Math.floor(sx / cellPx)},${Math.floor(sy / cellPx)}`;
-      if (occupied.has(key)) continue;
-      occupied.add(key);
+    if (!isSel) {
+      let tooClose = false;
+      for (let j = 0; j < drawnPeaks.length; j++) {
+        const dx = sx - drawnPeaks[j].sx, dy = sy - drawnPeaks[j].sy;
+        if (dx * dx + dy * dy < minDist2) { tooClose = true; break; }
+      }
+      if (tooClose) continue;
     }
 
-    const sz = isSel || isHov ? 6.5 : (p[6] >= 2 ? 4.4 : (p[6] === 1 ? 3.5 : 2.9));
+    const sz = isSel ? 6.5 : (p[6] >= 2 ? 4.4 : (p[6] === 1 ? 3.5 : 3.0));
     c.beginPath();
     c.moveTo(sx, sy - sz);
     c.lineTo(sx + sz * 0.88, sy + sz * 0.72);
     c.lineTo(sx - sz * 0.88, sy + sz * 0.72);
     c.closePath();
-    c.fillStyle = isSel ? '#fde047' : (isHov ? '#fff' : (p[6] >= 2 ? '#34d399' : 'rgba(110, 231, 183, 0.82)'));
+    c.fillStyle = isSel ? '#fde047' : (p[6] >= 2 ? '#34d399' : 'rgba(110, 231, 183, 0.86)');
     c.fill();
-    c.strokeStyle = 'rgba(6, 11, 20, 0.88)';
+    c.strokeStyle = 'rgba(6, 11, 20, 0.9)';
     c.lineWidth = 1.0;
     c.stroke();
 
-    if (state.zoom >= 5.5 || isSel) visiblePeaks.push({ p, sx, sy, isSel });
+    const rec = { p, sx, sy, isSel };
+    drawnPeaks.push(rec);
+    if (state.zoom >= 5.5 || isSel) visiblePeaks.push(rec);
   }
 
-  // Show clean peak name labels automatically when zoomed in (>= 5.5x)
+  // Show clean peak name labels when zoomed in (>= 5.5x), strictly avoiding ALL triangles & other labels!
   if (visiblePeaks.length && state.showLabels) {
     c.font = '600 10px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
     c.textBaseline = 'middle';
-    const lblOcc = [];
-    for (const { p, sx, sy, isSel } of visiblePeaks.slice(0, 45)) {
+    // Pre-seed collision list with every drawn peak triangle so labels NEVER cover a peak marker
+    const lblOcc = drawnPeaks.map(d => [d.sx - 7, d.sy - 7, d.sx + 7, d.sy + 7]);
+    // Sort selected peak first so it always wins label space
+    visiblePeaks.sort((a, b) => (b.isSel ? 1 : 0) - (a.isSel ? 1 : 0));
+
+    for (const { p, sx, sy, isSel } of visiblePeaks.slice(0, 50)) {
       const txt = `${p[0].split('·')[0]} ${p[4]}m`;
       const tw = c.measureText(txt).width;
-      const bx = sx + 7, by = sy - 8, bw = tw + 8, bh = 16;
-      if (!isSel && lblOcc.some(b => bx < b[2] + 3 && bx + bw > b[0] - 3 && by < b[3] + 2 && by + bh > b[1] - 2)) continue;
+      const bw = tw + 8, bh = 16;
+      // Try 4 directions around the triangle: right, left, top, bottom
+      const candidates = [
+        [sx + 8, sy - bh / 2],
+        [sx - bw - 8, sy - bh / 2],
+        [sx - bw / 2, sy - bh - 7],
+        [sx - bw / 2, sy + 8]
+      ];
+      let chosen = null;
+      for (const [cx, cy] of candidates) {
+        if (cx < 6 || cx + bw > viewW - 6 || cy < 60 || cy + bh > viewH - 80) continue;
+        const collides = lblOcc.some(b => cx < b[2] + 3 && cx + bw > b[0] - 3 && cy < b[3] + 2 && cy + bh > b[1] - 2);
+        if (!collides) { chosen = [cx, cy]; break; }
+      }
+      if (!chosen && isSel) chosen = [sx + 8, sy - bh / 2];
+      if (!chosen) continue;
+
+      const [bx, by] = chosen;
       lblOcc.push([bx, by, bx + bw, by + bh]);
-      c.fillStyle = isSel ? 'rgba(250,204,21,0.92)' : 'rgba(6,18,22,0.74)';
+      c.fillStyle = isSel ? 'rgba(250,204,21,0.95)' : 'rgba(6,18,22,0.82)';
+      c.strokeStyle = isSel ? 'rgba(255,255,255,0.6)' : 'rgba(52,211,153,0.28)';
+      c.lineWidth = 0.8;
       roundRect(c, bx, by, bw, bh, 4);
-      c.fill();
+      c.fill(); c.stroke();
       c.fillStyle = isSel ? '#060b14' : '#a7f3d0';
-      c.fillText(txt, bx + 4, sy);
+      c.fillText(txt, bx + 4, by + bh / 2 + 0.5);
     }
   }
   c.restore();
@@ -1370,6 +1399,16 @@ function renderFrame(now) {
       }
     }
 
+    if (state.hoveredPeak && state.showPeaks) {
+      const [hx, hy] = albersToScreen(state.hoveredPeak[8], state.hoveredPeak[9]);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - 6.8); ctx.lineTo(hx + 6.0, hy + 4.8); ctx.lineTo(hx - 6.0, hy + 4.8); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = '#060b14'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.restore();
+    }
+
     drawWeatherParticles(ctx, dt);
     drawCustomPin(ctx);
     ctx.restore();
@@ -1413,15 +1452,12 @@ function hitTestStation(sx, sy, radius = 14) {
 }
 
 function hitTestPeak(sx, sy, radius = 14) {
-  if (!state.showPeaks) return null;
-  const minPrio = state.zoom >= 2.8 ? 0 : (state.zoom >= 1.65 ? 1 : 2);
+  if (!state.showPeaks || !drawnPeaks.length) return null;
   let best = null, bestD = radius * radius;
-  for (let i = 0; i < PEAKS.length; i++) {
-    const p = PEAKS[i];
-    if (p[6] < minPrio) continue;
-    const [px, py] = albersToScreen(p[8], p[9]);
-    const d2 = (sx - px) ** 2 + (sy - py) ** 2;
-    if (d2 < bestD) { bestD = d2; best = p; }
+  for (let i = 0; i < drawnPeaks.length; i++) {
+    const d = drawnPeaks[i];
+    const d2 = (sx - d.sx) ** 2 + (sy - d.sy) ** 2;
+    if (d2 < bestD) { bestD = d2; best = d.p; }
   }
   return best;
 }
@@ -1830,7 +1866,7 @@ window.addEventListener('mouseup', e => {
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const factor = e.deltaY < 0 ? 1.22 : 0.82;
-  const newZoom = clamp(state.zoom * factor, 0.8, 40.0);
+  const newZoom = clamp(state.zoom * factor, 0.8, 80.0);
   const rect = canvas.getBoundingClientRect();
   const mx = e.clientX - rect.left - viewW * 0.5, my = e.clientY - rect.top - viewH * 0.5;
   const ratio = newZoom / state.zoom;
@@ -1870,7 +1906,7 @@ canvas.addEventListener('touchmove', e => {
   } else if (touchMode === 'pinch' && e.touches.length >= 2) {
     const t0 = e.touches[0], t1 = e.touches[1];
     const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
-    const newZoom = clamp(pinchStartZoom * (dist / pinchStartDist), 0.85, 40.0);
+    const newZoom = clamp(pinchStartZoom * (dist / pinchStartDist), 0.85, 80.0);
     const ratio = newZoom / pinchStartZoom;
     state.panX = pinchMidX - (pinchMidX - pinchStartPanX) * ratio;
     state.panY = pinchMidY - (pinchMidY - pinchStartPanY) * ratio;
@@ -2894,8 +2930,8 @@ document.getElementById('toggleLightOverlay').addEventListener('click', function
 document.getElementById('toggleLabels').addEventListener('click', function() { state.showLabels = !state.showLabels; this.classList.toggle('on', state.showLabels); state.mapDirty = true; });
 document.getElementById('toggleAnyPoint').addEventListener('click', function() { state.allowAnyPoint = !state.allowAnyPoint; this.classList.toggle('on', state.allowAnyPoint); });
 
-document.getElementById('zoomInBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom * 1.4, 0.8, 40.0); state.mapDirty = true; });
-document.getElementById('zoomOutBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom * 0.72, 0.8, 40.0); state.mapDirty = true; });
+document.getElementById('zoomInBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom * 1.4, 0.8, 80.0); state.mapDirty = true; });
+document.getElementById('zoomOutBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom * 0.72, 0.8, 80.0); state.mapDirty = true; });
 document.getElementById('zoomResetBtn').addEventListener('click', () => { state.zoom = 1; state.panX = 0; state.panY = 0; state.mapDirty = true; });
 
 function updatePlayBtn() { document.getElementById('playBtn').textContent = state.playing ? '⏸' : '▶'; }
