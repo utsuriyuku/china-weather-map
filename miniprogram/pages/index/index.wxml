@@ -7,7 +7,7 @@
     longitude="{{mapLon}}"
     scale="{{mapScale}}"
     enable-satellite="{{isSatellite}}"
-    show-location="{{true}}"
+    show-location="{{false}}"
     markers="{{mapMarkers}}"
     circles="{{heatCircles}}"
     bindtap="onMapTap"

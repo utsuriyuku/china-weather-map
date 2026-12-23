@@ -313,8 +313,8 @@ Page({
     if (spot.type === 'peak' && spot.elev != null) {
       mountainCalc = core.computeMountainTemps(
         s.tmean[d], s.tmax[d], s.tmin[d],
-        spot.modelElev ?? Math.round(spot.elev * 0.55),
-        spot.elev, spot.baseElev ?? Math.round(spot.elev * 0.3),
+        spot.modelElev != null ? spot.modelElev : Math.round(spot.elev * 0.55),
+        spot.elev, spot.baseElev != null ? spot.baseElev : Math.round(spot.elev * 0.3),
         s.hum[d], s.wind[d]
       );
     }
@@ -428,18 +428,18 @@ Page({
       return;
     }
 
-    const curated = FEATURED_SPOTS[rawName] || Object.entries(FEATURED_SPOTS).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])))?.[1] || null;
+    const curatedEntry = Object.entries(FEATURED_SPOTS).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])));
+    const curated = FEATURED_SPOTS[rawName] || (curatedEntry ? curatedEntry[1] : null);
     const featured = curated || (spot.type === 'peak' && core.buildRegionalPeakGuide
       ? core.buildRegionalPeakGuide(rawName, spot.province, spot.elev, spot.bortle)
       : null);
 
     // 优先命中本地打包的周更实拍与动植物缓存（严格区分景区实景 vs iNaturalist 生态观测）
-    const weeklySpot = (WEEKLY_FEED.spots && WEEKLY_FEED.spots[rawName])
-      || Object.entries(WEEKLY_FEED.spots || {}).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])))?.[1]
-      || null;
+    const weeklyEntry = Object.entries(WEEKLY_FEED.spots || {}).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])));
+    const weeklySpot = (WEEKLY_FEED.spots && WEEKLY_FEED.spots[rawName]) || (weeklyEntry ? weeklyEntry[1] : null);
 
-    const initScenic = weeklySpot?.scenicPhotos || [];
-    const initWildlife = weeklySpot?.wildlifePhotos || [];
+    const initScenic = (weeklySpot && weeklySpot.scenicPhotos) ? weeklySpot.scenicPhotos : [];
+    const initWildlife = (weeklySpot && weeklySpot.wildlifePhotos) ? weeklySpot.wildlifePhotos : [];
 
     this.setData({
       ecoLoading: true,
@@ -447,7 +447,7 @@ Page({
         featured,
         scenicPhotos: initScenic,
         wildlifePhotos: initWildlife,
-        species: weeklySpot?.species || []
+        species: (weeklySpot && weeklySpot.species) ? weeklySpot.species : []
       }
     });
 
@@ -455,7 +455,7 @@ Page({
       const res = await cloudApi.fetchSpotEncyclopedia(rawName, spot.lon, spot.lat, spot.province || '');
       if (res && res.ok) {
         const mergedWildlife = [...initWildlife, ...(res.photos || [])].slice(0, 4);
-        const mergedSpecies = (res.species && res.species.length) ? res.species : (weeklySpot?.species || []);
+        const mergedSpecies = (res.species && res.species.length) ? res.species : ((weeklySpot && weeklySpot.species) ? weeklySpot.species : []);
         this.setData({
           ecoData: {
             featured: res.featured || featured,

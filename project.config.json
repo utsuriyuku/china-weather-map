@@ -13,7 +13,7 @@
     "bigPackageSizeSupport": true
   },
   "libVersion": "3.4.0",
-  "appid": "YOUR_WECHAT_MINIPROGRAM_APPID",
+  "appid": "wx7fcc26cef1a713c2",
   "projectname": "china-weather-star-map",
   "condition": {}
 }

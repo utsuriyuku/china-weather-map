@@ -9,14 +9,6 @@
     "backgroundColor": "#060b14",
     "backgroundTextStyle": "light"
   },
-  "permission": {
-    "scope.userLocation": {
-      "desc": "用于定位您附近的气温、降雨降雪、光污染与观星指数"
-    }
-  },
-  "requiredPrivateInfos": [
-    "getLocation"
-  ],
   "style": "v2",
   "sitemapLocation": "sitemap.json"
 }

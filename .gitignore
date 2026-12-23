@@ -1,0 +1,7 @@
+# Never commit WeChat Mini Program upload private keys or local node_modules!
+*.key
+private.*.key
+.mp-secrets/
+node_modules/
+.DS_Store
+__pycache__/
