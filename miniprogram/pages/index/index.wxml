@@ -247,7 +247,10 @@
       <!-- TAB 4: 生态百科 + 防AI核验区域实拍 -->
       <view wx:if="{{activeTab === 'eco'}}" class="section-card">
         <view wx:if="{{ecoData.featured}}" class="featured-box">
-          <view class="card-title">🎒 精选山峰旅行攻略</view>
+          <view class="card-head-row">
+            <text class="card-title">{{ecoData.featured.isRegionalFallback ? '🌿 山峰垂直带生态与徒步参考' : '🎒 精选山峰旅行攻略'}}</text>
+            <text class="badge-mini">{{ecoData.featured.isRegionalFallback ? '区域生态参考' : '人工精选101座'}}</text>
+          </view>
           <view class="badge-row">
             <text wx:for="{{ecoData.featured.tags}}" wx:key="*this" class="chip green">{{item}}</text>
           </view>

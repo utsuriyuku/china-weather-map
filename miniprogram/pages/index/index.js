@@ -2,10 +2,11 @@ const config = require('../../config.js');
 const core = require('../../utils/core.js');
 const cloudApi = require('../../utils/cloudApi.js');
 
-// 本地打包静态数据（共 ~670KB，小程序主包毫秒直出）
+// 本地打包静态数据（小程序主包毫秒直出，严格控制在 2MB 限额内）
 const WEATHER_DATA = require('../../data/weather_grid.json');
 const PEAKS_DATA = require('../../data/peaks_china.json');
 const FEATURED_SPOTS = require('../../data/featured_spots.json');
+const WEEKLY_FEED = require('../../data/weekly_live_feed.json');
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MODES = [
@@ -413,16 +414,47 @@ Page({
   async loadEcoForSelected() {
     const spot = this.data.selectedSpot;
     const rawName = (spot.rawName || '').trim();
-    const featured = FEATURED_SPOTS[rawName] || Object.entries(FEATURED_SPOTS).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])))?.[1] || null;
-    this.setData({ ecoLoading: true, 'ecoData.featured': featured });
+    if (spot.type === 'nation') {
+      this.setData({
+        ecoLoading: false,
+        ecoData: {
+          featured: null,
+          photos: (WEEKLY_FEED.highlights || []).slice(0, 12),
+          species: []
+        }
+      });
+      return;
+    }
+
+    const curated = FEATURED_SPOTS[rawName] || Object.entries(FEATURED_SPOTS).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])))?.[1] || null;
+    const featured = curated || (spot.type === 'peak' && core.buildRegionalPeakGuide
+      ? core.buildRegionalPeakGuide(rawName, spot.province, spot.elev, spot.bortle)
+      : null);
+
+    // 优先命中本地打包的周更实拍与动植物缓存（零延迟直出）
+    const weeklySpot = (WEEKLY_FEED.spots && WEEKLY_FEED.spots[rawName])
+      || Object.entries(WEEKLY_FEED.spots || {}).find(([k]) => rawName && (k.includes(rawName) || rawName.includes(k.split('·')[0])))?.[1]
+      || null;
+
+    this.setData({
+      ecoLoading: true,
+      ecoData: {
+        featured,
+        photos: weeklySpot?.photos || [],
+        species: weeklySpot?.species || []
+      }
+    });
+
     try {
       const res = await cloudApi.fetchSpotEncyclopedia(rawName, spot.lon, spot.lat, spot.province || '');
       if (res && res.ok) {
+        const mergedPhotos = [...(weeklySpot?.photos || []), ...(res.photos || [])].slice(0, 6);
+        const mergedSpecies = (res.species && res.species.length) ? res.species : (weeklySpot?.species || []);
         this.setData({
           ecoData: {
             featured: res.featured || featured,
-            photos: res.photos || [],
-            species: res.species || []
+            photos: mergedPhotos,
+            species: mergedSpecies
           },
           ecoLoading: false
         });

@@ -2387,48 +2387,71 @@ function renderAstroTab(container, s) {
   `;
 }
 
-// TAB 4: Ecology (Featured Scenic Guide + Wikipedia + iNaturalist Real Flora & Fauna!)
+// TAB 4: Ecology (101 Curated Guides + 4,500-Peak Regional Fallback + Weekly Anti-AI Photos + iNaturalist!)
 async function renderEcoTab(container, s) {
   const feat = FEATURED_SPOTS[s.rawName] || Object.entries(FEATURED_SPOTS).find(([k]) => s.rawName && (k.includes(s.rawName) || s.rawName.includes(k.split('·')[0])))?.[1];
+  const guide = feat || (!s.isNation && (s.isPeak || s.elev != null) && window.ChinaWeatherCore?.buildRegionalPeakGuide
+    ? window.ChinaWeatherCore.buildRegionalPeakGuide(s.rawName, s.province, s.elev, s.bortle)
+    : null);
 
   let html = '';
-  if (feat) {
+  if (guide) {
+    const isFallback = !!guide.isRegionalFallback;
+    const badgeHtml = isFallback
+      ? `<span style="font-size:10px;color:#7dd3fc;">区域生态参考 · ${guide.zoneName.slice(0, 8)}</span>`
+      : `<span style="font-size:10px;color:#6ee7b7;">人工精选百科 (${Object.keys(FEATURED_SPOTS).length}座)</span>`;
     html += `
-      <div class="card" style="margin-bottom:9px;border-color:rgba(52,211,153,0.32);">
+      <div class="card" style="margin-bottom:9px;border-color:${isFallback ? 'rgba(56,189,248,0.28)' : 'rgba(52,211,153,0.34)'};">
         <div class="card-head">
-          <div class="card-title">🎒 精选山峰 / 景区攻略</div>
-          <span style="font-size:10px;color:#6ee7b7;">人工精选百科</span>
+          <div class="card-title">${isFallback ? '🌿 山峰垂直带生态与徒步参考' : '🎒 精选山峰 / 景区攻略'}</div>
+          ${badgeHtml}
         </div>
-        <div class="meta-badges" style="margin:0 0 7px;">${feat.tags.map(t => `<span class="badge-chip green">${t}</span>`).join('')}</div>
-        <div style="font-size:11.5px;color:#e2e8f0;line-height:1.55;">${feat.highlights}</div>
+        <div class="meta-badges" style="margin:0 0 7px;">${guide.tags.map(t => `<span class="badge-chip green">${t}</span>`).join('')}</div>
+        <div style="font-size:11.5px;color:#e2e8f0;line-height:1.55;">${guide.highlights}</div>
         <div style="font-size:11px;color:#94a3b8;margin-top:6px;line-height:1.5;">
-          <div><b>📅 最佳季节：</b>${feat.bestSeason}</div>
-          <div><b>🥾 行程参考：</b>${feat.hikeTime}</div>
-          ${feat.pets ? `<div style="color:#fde68a;"><b>🐱 萌宠/偶遇：</b>${feat.pets}</div>` : ''}
-          <div><b>🌿 特色动植物：</b>${feat.ecology}</div>
-          <div><b>✨ 观星贴士：</b>${feat.stargazing}</div>
+          <div><b>📅 最佳季节：</b>${guide.bestSeason}</div>
+          <div><b>🥾 行程参考：</b>${guide.hikeTime}</div>
+          ${guide.pets ? `<div style="color:#fde68a;"><b>🐱 萌宠/偶遇：</b>${guide.pets}</div>` : ''}
+          <div><b>🌿 特色动植物：</b>${guide.ecology}</div>
+          <div><b>✨ 观星贴士：</b>${guide.stargazing}</div>
         </div>
       </div>
     `;
   }
 
   if (s.isNation) {
+    const curatedKeys = Object.keys(FEATURED_SPOTS);
+    if (curatedKeys.length) {
+      const sampleKeys = ['黄山·莲花峰', '衡山·祝融峰', '武功山·金顶', '泰山·玉皇顶', '老君山·马鬃岭', '五台山·叶斗峰', '峨眉山·万佛顶', '猫儿山'].filter(k => FEATURED_SPOTS[k]);
+      html += `
+        <div class="card" style="margin-bottom:9px;border-color:rgba(52,211,153,0.28);">
+          <div class="card-head">
+            <div class="card-title">🐱 全国 ${curatedKeys.length} 座名山攻略 & 寻猫奇遇</div>
+            <button id="randomPeakBtn" class="pill-action" style="padding:2px 8px;font-size:10.5px;">🎲 随机逛一座</button>
+          </div>
+          <div style="font-size:10.5px;color:#94a3b8;margin-bottom:7px;">覆盖全国 34 省市人工精选百科 + 其余 4,400+ 山峰智能垂直生态推演：</div>
+          <div class="social-links">
+            ${sampleKeys.map(k => `<button class="social-chip" data-jump-peak="${encodeURIComponent(k)}" style="background:rgba(52,211,153,0.12);border-color:rgba(52,211,153,0.3);color:#a7f3d0;cursor:pointer;">🏔️ ${k.split('·')[0]}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
     if (WEEKLY_FEED && WEEKLY_FEED.highlights && WEEKLY_FEED.highlights.length) {
       html += `
         <div class="card">
           <div class="card-head">
             <div class="card-title">📸 全国山区周更实拍墙 (防AI核验)</div>
-            <span style="font-size:10px;color:#6ee7b7;">每周自动刷新</span>
+            <span style="font-size:10px;color:#6ee7b7;">${WEEKLY_FEED.stats?.regions || 0}个区域周更</span>
           </div>
           <div style="font-size:10.5px;color:#94a3b8;margin-bottom:8px;">
             最近更新：${WEEKLY_FEED.updatedAt} · 共收录 ${WEEKLY_FEED.stats?.verifiedPhotos || 0} 张核验实拍 / ${WEEKLY_FEED.stats?.speciesRecords || 0} 条动植物（点击卡片定位该山峰）
           </div>
           <div class="photo-strip">
-            ${WEEKLY_FEED.highlights.slice(0, 8).map(ph => `
+            ${WEEKLY_FEED.highlights.slice(0, 12).map(ph => `
               <div class="photo-card" data-jump-peak="${encodeURIComponent(ph.peakName)}" style="cursor:pointer;">
                 <img src="${ph.img}" alt="${ph.peakName}" loading="lazy"/>
                 <span class="photo-badge">${ph.auth?.badge || '✅ 实拍'} ${ph.auth?.score || 90}分</span>
-                <div class="photo-cap">🏔️ ${ph.peakName.split('·')[0]} · ${ph.camera || ph.source || ph.observedAt}</div>
+                <div class="photo-cap">🏔️ ${ph.peakName.split('·')[0]} (${ph.province || ''}) · ${ph.camera || ph.source || ph.observedAt}</div>
               </div>
             `).join('')}
           </div>
@@ -2441,10 +2464,18 @@ async function renderEcoTab(container, s) {
     container.querySelectorAll('[data-jump-peak]').forEach(el => {
       el.addEventListener('click', () => {
         const pn = decodeURIComponent(el.dataset.jumpPeak);
-        const pk = PEAKS.find(p => p[0] === pn);
+        const pk = PEAKS.find(p => p[0] === pn || p[0].startsWith(pn.split('·')[0]));
         if (pk) selectPeak(pk);
       });
     });
+    const rndBtn = container.querySelector('#randomPeakBtn');
+    if (rndBtn && curatedKeys.length) {
+      rndBtn.addEventListener('click', () => {
+        const k = curatedKeys[Math.floor(Math.random() * curatedKeys.length)];
+        const pk = PEAKS.find(p => p[0] === k || p[0].startsWith(k.split('·')[0]));
+        if (pk) selectPeak(pk);
+      });
+    }
     return;
   }
 
