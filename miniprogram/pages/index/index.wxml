@@ -104,7 +104,7 @@
           <view class="peak-list">
             <view
               wx:for="{{filteredPeaks}}"
-              wx:key="name"
+              wx:key="index"
               class="pk-row"
               data-idx="{{index}}"
               bindtap="onSelectPeakFromList"

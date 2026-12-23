@@ -2,11 +2,11 @@ const config = require('../../config.js');
 const core = require('../../utils/core.js');
 const cloudApi = require('../../utils/cloudApi.js');
 
-// 本地打包静态数据（小程序主包毫秒直出，严格控制在 2MB 限额内）
-const WEATHER_DATA = require('../../data/weather_grid.json');
-const PEAKS_DATA = require('../../data/peaks_china.json');
-const FEATURED_SPOTS = require('../../data/featured_spots.json');
-const WEEKLY_FEED = require('../../data/weekly_live_feed.json');
+// 本地打包静态数据（CommonJS .js 模块，微信小程序主包毫秒直出）
+const WEATHER_DATA = require('../../data/weather_grid.js');
+const PEAKS_DATA = require('../../data/peaks_china.js');
+const FEATURED_SPOTS = require('../../data/featured_spots.js');
+const WEEKLY_FEED = require('../../data/weekly_live_feed.js');
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MODES = [
@@ -176,6 +176,7 @@ Page({
 
     const heatCircles = [];
     const markers = [];
+    const markerMeta = {};
     let mid = 1;
 
     for (let i = 0; i < sts.length; i++) {
@@ -221,12 +222,14 @@ Page({
                     : (mode === 'snow' ? `${st.city} ${st.snow[d]}cm`
                     : (mode === 'cloud' ? `${st.city} 云${st.cloud[d]}%`
                     : `${st.city} ${Math.round(st.tmean[d])}°`));
+        const id = mid++;
+        markerMeta[id] = { type: 'station', id: st.id };
         markers.push({
-          id: mid++,
+          id,
           latitude: st.lat,
           longitude: st.lon,
-          width: 1, height: 1,
-          customData: { type: 'station', id: st.id },
+          iconPath: '/assets/pin_city.png',
+          width: 10, height: 10,
           callout: {
             content: label,
             color: '#f8fafc',
@@ -245,12 +248,14 @@ Page({
       const minPrio = this.data.mapScale >= 7 ? 1 : 2;
       const flagship = PEAKS_DATA.peaks.filter(p => p[6] >= minPrio).slice(0, 65);
       for (const p of flagship) {
+        const id = mid++;
+        markerMeta[id] = { type: 'peak', peak: p };
         markers.push({
-          id: mid++,
+          id,
           latitude: p[3],
           longitude: p[2],
-          width: 1, height: 1,
-          customData: { type: 'peak', peak: p },
+          iconPath: '/assets/pin_peak.png',
+          width: 14, height: 14,
           callout: {
             content: `⛰️${p[0].split('·')[0]} ${p[4]}m`,
             color: '#6ee7b7',
@@ -264,7 +269,7 @@ Page({
       }
     }
 
-    this._markerIndex = markers;
+    this._markerMeta = markerMeta;
     this.setData({ heatCircles, mapMarkers: markers });
   },
 
@@ -552,12 +557,12 @@ Page({
     }
   },
   onMarkerTap(e) {
-    const mk = (this._markerIndex || []).find(m => m.id === e.detail.markerId);
-    if (!mk || !mk.customData) return;
-    if (mk.customData.type === 'peak') {
-      this.selectPeak(mk.customData.peak);
-    } else if (mk.customData.type === 'station') {
-      const st = this._weather.stations.find(s => s.id === mk.customData.id);
+    const meta = (this._markerMeta || {})[e.detail.markerId];
+    if (!meta) return;
+    if (meta.type === 'peak') {
+      this.selectPeak(meta.peak);
+    } else if (meta.type === 'station') {
+      const st = this._weather.stations.find(s => s.id === meta.id);
       if (st) {
         this._customSeries = null;
         this.setData({

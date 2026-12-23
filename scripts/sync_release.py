@@ -17,13 +17,15 @@ SYNC_PAIRS = [
     # Shared JS core -> Mini Program utils & Cloud Functions
     (os.path.join(ROOT, "shared", "core.js"), os.path.join(MP_DIR, "utils", "core.js")),
     (os.path.join(ROOT, "shared", "core.js"), os.path.join(CF_DIR, "scheduledRefresh", "core.js")),
-    # Core static datasets -> Mini Program local bundle (total ~670 KB, well under 2 MB limit!)
-    (os.path.join(ROOT, "data", "china_geo.json"), os.path.join(MP_DIR, "data", "china_geo.json")),
-    (os.path.join(ROOT, "data", "weather_grid.json"), os.path.join(MP_DIR, "data", "weather_grid.json")),
-    (os.path.join(ROOT, "data", "peaks_china.json"), os.path.join(MP_DIR, "data", "peaks_china.json")),
-    (os.path.join(ROOT, "data", "featured_spots.json"), os.path.join(MP_DIR, "data", "featured_spots.json")),
-    (os.path.join(ROOT, "data", "weekly_live_feed.json"), os.path.join(MP_DIR, "data", "weekly_live_feed.json")),
-    (os.path.join(ROOT, "data", "light_pollution.png"), os.path.join(MP_DIR, "data", "light_pollution.png")),
+]
+
+# WeChat Mini Program require() ONLY supports .js CommonJS modules (NOT .json)!
+# Wrap core datasets as `module.exports = ...;` so Mini Program loads them instantaneously.
+JSON_TO_JS_DATA = [
+    (os.path.join(ROOT, "data", "weather_grid.json"), os.path.join(MP_DIR, "data", "weather_grid.js")),
+    (os.path.join(ROOT, "data", "peaks_china.json"), os.path.join(MP_DIR, "data", "peaks_china.js")),
+    (os.path.join(ROOT, "data", "featured_spots.json"), os.path.join(MP_DIR, "data", "featured_spots.js")),
+    (os.path.join(ROOT, "data", "weekly_live_feed.json"), os.path.join(MP_DIR, "data", "weekly_live_feed.js")),
 ]
 
 def sync():
@@ -37,6 +39,26 @@ def sync():
         kb = os.path.getsize(dst) / 1024
         total_kb += kb
         print(f"[SYNC] {os.path.relpath(src, ROOT)} -> {os.path.relpath(dst, ROOT)} ({kb:.1f} KB)")
+
+    # Remove stale unused .json/.png files in miniprogram/data/ to keep main package tiny & fast
+    mp_data_dir = os.path.join(MP_DIR, "data")
+    os.makedirs(mp_data_dir, exist_ok=True)
+    for fn in os.listdir(mp_data_dir):
+        if fn.endswith(".json") or fn.endswith(".png"):
+            os.remove(os.path.join(mp_data_dir, fn))
+
+    for src, dst in JSON_TO_JS_DATA:
+        if not os.path.exists(src):
+            print(f"[SKIP] missing source: {src}")
+            continue
+        with open(src, "r", encoding="utf-8") as f:
+            raw_json = f.read().strip()
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write("module.exports = " + raw_json + ";\n")
+        kb = os.path.getsize(dst) / 1024
+        total_kb += kb
+        print(f"[WRAP] {os.path.relpath(src, ROOT)} -> {os.path.relpath(dst, ROOT)} ({kb:.1f} KB)")
+
     print(f"Sync complete! Total synced assets: {total_kb:.1f} KB")
 
 def push_web():

@@ -7,10 +7,10 @@ App({
   },
 
   onLaunch() {
-    if (wx.cloud) {
+    if (wx.cloud && config.cloudEnvId) {
       try {
         wx.cloud.init({
-          env: config.cloudEnvId || undefined,
+          env: config.cloudEnvId,
           traceUser: true
         });
         this.globalData.cloudReady = true;

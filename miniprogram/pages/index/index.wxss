@@ -253,7 +253,7 @@
 .kpi-sub { font-size: 20rpx; color: #64748b; margin-top: 4rpx; }
 
 .tab-bar {
-  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6rpx;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6rpx;
   margin-top: 18rpx; padding: 6rpx;
   background: rgba(7,12,22,0.85); border-radius: 18rpx;
   border: 1px solid rgba(148,163,184,0.14);
