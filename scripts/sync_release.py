@@ -22,6 +22,7 @@ SYNC_PAIRS = [
 # WeChat Mini Program require() ONLY supports .js CommonJS modules (NOT .json)!
 # Wrap core datasets as `module.exports = ...;` so Mini Program loads them instantaneously.
 JSON_TO_JS_DATA = [
+    (os.path.join(ROOT, "data", "china_geo.json"), os.path.join(MP_DIR, "data", "china_geo.js")),
     (os.path.join(ROOT, "data", "weather_grid.json"), os.path.join(MP_DIR, "data", "weather_grid.js")),
     (os.path.join(ROOT, "data", "peaks_china.json"), os.path.join(MP_DIR, "data", "peaks_china.js")),
     (os.path.join(ROOT, "data", "featured_spots.json"), os.path.join(MP_DIR, "data", "featured_spots.js")),

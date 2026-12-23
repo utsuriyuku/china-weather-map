@@ -27,21 +27,22 @@
   min-height: 72rpx;
 }
 
-.brand-wrap { display: flex; align-items: center; gap: 12rpx; }
-.brand-icon { font-size: 36rpx; }
-.brand-meta { display: flex; flex-direction: column; }
-.brand-title { font-size: 28rpx; font-weight: 700; color: #f8fafc; }
-.brand-sub { font-size: 20rpx; color: #94a3b8; margin-top: 2rpx; }
+.brand-wrap { display: flex; align-items: center; gap: 10rpx; min-width: 0; flex: 1; }
+.brand-icon { font-size: 34rpx; flex-shrink: 0; }
+.brand-meta { display: flex; flex-direction: column; min-width: 0; }
+.brand-title { font-size: 28rpx; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-sub { font-size: 19rpx; color: #94a3b8; margin-top: 2rpx; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.top-btns { display: flex; gap: 10rpx; }
+.top-btns { display: flex; gap: 8rpx; flex-shrink: 0; margin-left: 8rpx; }
 .mini-btn {
-  font-size: 22rpx;
+  font-size: 21rpx;
   font-weight: 600;
   padding: 8rpx 16rpx;
   border-radius: 999rpx;
-  background: rgba(15,23,42,0.84);
+  background: rgba(15,23,42,0.88);
   border: 1px solid rgba(148,163,184,0.28);
   color: #e2e8f0;
+  white-space: nowrap;
 }
 .mini-btn.accent {
   background: rgba(14,165,233,0.24);
@@ -111,6 +112,46 @@
   background: rgba(52,211,153,0.2);
   border-color: rgba(52,211,153,0.6);
   color: #6ee7b7;
+}
+
+.legend-mini {
+  position: fixed;
+  left: 18rpx;
+  bottom: calc(146rpx + env(safe-area-inset-bottom));
+  width: 310rpx;
+  z-index: 19;
+  background: rgba(8,15,28,0.86);
+  border: 1px solid rgba(148,163,184,0.24);
+  border-radius: 16rpx;
+  padding: 10rpx 14rpx;
+}
+.lg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6rpx; }
+.lg-title { font-size: 19rpx; font-weight: 700; color: #e2e8f0; }
+.lg-unit { font-size: 17rpx; color: #94a3b8; }
+.lg-bar { height: 10rpx; border-radius: 999rpx; }
+.lg-ticks { display: flex; justify-content: space-between; margin-top: 4rpx; font-size: 16rpx; color: #94a3b8; }
+
+.zoom-fab {
+  position: fixed;
+  right: 20rpx;
+  bottom: calc(146rpx + env(safe-area-inset-bottom));
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.z-btn {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 18rpx;
+  background: rgba(10,17,32,0.88);
+  border: 1px solid rgba(148,163,184,0.28);
+  color: #f1f5f9;
+  font-size: 32rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .timeline-dock {

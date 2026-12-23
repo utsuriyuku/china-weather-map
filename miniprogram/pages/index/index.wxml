@@ -1,33 +1,50 @@
 <view class="page-root">
-  <!-- 底层：腾讯位置服务原生地图底板（支持缩放至村镇/山脉、点击任意坐标查实况） -->
+  <!-- 默认底图：与 GitHub 网页版 100% 同源的原生 Canvas 2D 高精平滑气象场 + 实时雨雪粒子 + 80x 丝滑双指缩放 -->
+  <canvas
+    wx:if="{{!useSatelliteMap}}"
+    type="2d"
+    id="mapCanvas"
+    class="base-map"
+    disable-scroll="true"
+    bindtouchstart="onCanvasTouchStart"
+    bindtouchmove="onCanvasTouchMove"
+    bindtouchend="onCanvasTouchEnd"
+    bindtouchcancel="onCanvasTouchEnd"
+  />
+
+  <!-- 可选实景卫星地图（点击顶部「🛰️卫星」随时切换查看真实山地地形） -->
   <map
+    wx:if="{{useSatelliteMap}}"
     id="chinaMap"
     class="base-map"
     latitude="{{mapLat}}"
     longitude="{{mapLon}}"
     scale="{{mapScale}}"
-    enable-satellite="{{isSatellite}}"
+    min-scale="3"
+    max-scale="18"
+    enable-zoom="{{true}}"
+    enable-scroll="{{true}}"
+    enable-rotate="{{false}}"
+    enable-overlooking="{{false}}"
+    enable-satellite="{{true}}"
     show-location="{{false}}"
     markers="{{mapMarkers}}"
-    circles="{{heatCircles}}"
     bindtap="onMapTap"
     bindmarkertap="onMarkerTap"
-    bindregionchange="onRegionChange"
   />
 
-  <!-- 顶部胶囊安全区自适配导航栏 -->
+  <!-- 顶部胶囊安全区自适配导航栏（严格单行防折行） -->
   <view class="top-header" style="padding-top: {{statusBarHeight}}px;">
     <view class="header-row1" style="padding-right: {{capsuleRightPad}}px;">
       <view class="brand-wrap">
         <text class="brand-icon">🌌</text>
         <view class="brand-meta">
-          <text class="brand-title">中国气象 · 观星 · 登山</text>
-          <text class="brand-sub">{{activeDate}} · {{phaseText}} · {{moonInfo.icon}}{{moonInfo.name}}{{moonInfo.illum}}%</text>
+          <text class="brand-title">星野山川晴雨</text>
+          <text class="brand-sub">{{activeDate}} · {{phaseText}} · {{moonInfo.icon}}{{moonInfo.name}}</text>
         </view>
       </view>
       <view class="top-btns">
-        <view class="mini-btn" bindtap="onToggleSatellite">{{isSatellite ? '🗺️矢量' : '🛰️卫星'}}</view>
-        <view class="mini-btn accent" bindtap="onLocateMe">📍定位</view>
+        <view class="mini-btn {{useSatelliteMap ? 'accent' : ''}}" bindtap="onToggleSatellite">{{useSatelliteMap ? '🗺️气象场' : '🛰️卫星'}}</view>
       </view>
     </view>
 
@@ -51,6 +68,25 @@
     <view class="tool-btn {{showPeaks ? 'on' : ''}}" bindtap="onTogglePeaks">🏔️山峰</view>
     <view class="tool-btn {{sheetOpen && sheetMode === 'rankings' ? 'on' : ''}}" bindtap="onOpenRankings">🏆榜单</view>
     <view class="tool-btn {{sheetOpen && sheetMode === 'detail' ? 'on' : ''}}" bindtap="onOpenSheet">📊详情</view>
+  </view>
+
+  <!-- 左下角气象色阶图例（与 GitHub 网页版同款） -->
+  <view wx:if="{{!useSatelliteMap}}" class="legend-mini">
+    <view class="lg-head">
+      <text class="lg-title">{{legend.title}}</text>
+      <text class="lg-unit">{{legend.unit}}</text>
+    </view>
+    <view class="lg-bar" style="background: {{legend.grad}};"></view>
+    <view class="lg-ticks">
+      <text wx:for="{{legend.ticks}}" wx:key="*this">{{item}}</text>
+    </view>
+  </view>
+
+  <!-- 右下角快捷缩放按钮（单手一键放大/缩小/复位） -->
+  <view class="zoom-fab">
+    <view class="z-btn" bindtap="onZoomIn">＋</view>
+    <view class="z-btn" bindtap="onZoomOut">－</view>
+    <view class="z-btn" bindtap="onZoomReset">⟲</view>
   </view>
 
   <!-- 底部 22 天时间轴（前1周实况 + 今日 + 后2周预报） -->

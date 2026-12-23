@@ -1,12 +1,25 @@
 const config = require('../../config.js');
 const core = require('../../utils/core.js');
 const cloudApi = require('../../utils/cloudApi.js');
+const { ChinaMapRenderer, sampleLightPollution } = require('../../utils/mapRenderer.js');
 
 // 本地打包静态数据（CommonJS .js 模块，微信小程序主包毫秒直出）
+const CHINA_GEO = require('../../data/china_geo.js');
 const WEATHER_DATA = require('../../data/weather_grid.js');
 const PEAKS_DATA = require('../../data/peaks_china.js');
 const FEATURED_SPOTS = require('../../data/featured_spots.js');
 const WEEKLY_FEED = require('../../data/weekly_live_feed.js');
+
+const LEGENDS = {
+  all: { title: '日均气温 + 雨雪动效', unit: '°C', grad: 'linear-gradient(90deg,#4c1d95,#2563eb,#0ea5e9,#93e5fc,#34d399,#facc15,#f97316,#dc2626)', ticks: ['-35°', '-15°', '0°', '+15°', '+35°'] },
+  temp: { title: '日均气温分布', unit: '°C', grad: 'linear-gradient(90deg,#4c1d95,#2563eb,#0ea5e9,#93e5fc,#34d399,#facc15,#f97316,#dc2626)', ticks: ['-35°', '-15°', '0°', '+15°', '+35°'] },
+  rain: { title: '日累计降雨量', unit: 'mm', grad: 'linear-gradient(90deg,#0d1626,#0c4a6e,#0284c7,#38bdf8,#6366f1,#a855f7)', ticks: ['0', '2', '8', '18', '35+'] },
+  snow: { title: '日累计降雪量', unit: 'cm', grad: 'linear-gradient(90deg,#0d1626,#1e3a8a,#60a5fa,#bae6fd,#f8fafc)', ticks: ['0', '1', '5', '10', '14+'] },
+  cloud: { title: '全国总云量覆盖', unit: '%', grad: 'linear-gradient(90deg,#09162e,#183660,#446084,#8aa0ba,#e2ebf4)', ticks: ['0%晴', '25%', '50%', '75%', '100%'] },
+  star: { title: '综合观星指数', unit: '0-100', grad: 'linear-gradient(90deg,#0f172a,#312e81,#7c3aed,#0ea5e9,#10b981,#fde047)', ticks: ['0', '30', '55', '80', '100'] },
+  light: { title: 'NASA VIIRS 光污染', unit: 'Bortle', grad: 'linear-gradient(90deg,#050a16,#122454,#2563eb,#10b981,#facc15,#f97316,#fffaf0)', ticks: ['B1', 'B3', 'B5', 'B7', 'B9'] },
+  delta: { title: '24小时变温幅度', unit: '°C', grad: 'linear-gradient(90deg,#1d4ed8,#38bdf8,#64748b,#1e293b,#78716c,#fb923c,#dc2626)', ticks: ['-10°', '-3°', '0°', '+3°', '+10°'] }
+};
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const MODES = [
@@ -31,9 +44,10 @@ Page({
     mapLat: config.defaultCenter.latitude,
     mapLon: config.defaultCenter.longitude,
     mapScale: config.defaultCenter.scale,
-    isSatellite: false,
+    useSatelliteMap: false,
     modes: MODES,
     mode: 'all',
+    legend: LEGENDS.all,
     showPeaks: true,
     dayIndex: WEATHER_DATA.todayIndex || 7,
     activeDate: '',
@@ -84,6 +98,11 @@ Page({
     const provs = ['全部', ...Array.from(new Set(PEAKS_DATA.peaks.map(p => p[1]))).sort()];
     this._weather = WEATHER_DATA;
     this._customSeries = null;
+    this._curScale = config.defaultCenter.scale || 4;
+    this._curRegion = null;
+    this._lastZoomBucket = 0;
+    this._renderer = null;
+    this._touch = { mode: null, moved: false, sx: 0, sy: 0, panX: 0, panY: 0, dist: 1, zoom: 1, mx: 0, my: 0 };
 
     this.setData({
       statusBarHeight: winInfo.statusBarHeight || 24,
@@ -98,8 +117,131 @@ Page({
     this.syncCloudNationalGrid();
   },
 
+  onReady() {
+    this.initMapCanvas();
+  },
+
   onUnload() {
     if (playTimer) clearInterval(playTimer);
+    if (this._renderer) this._renderer.stop();
+  },
+
+  initMapCanvas() {
+    if (this.data.useSatelliteMap) return;
+    const query = wx.createSelectorQuery().in(this);
+    query.select('#mapCanvas').fields({ node: true, size: true }).exec(res => {
+      if (!res || !res[0] || !res[0].node) return;
+      const canvas = res[0].node;
+      const w = res[0].width || 375;
+      const h = res[0].height || 700;
+      const winInfo = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const dpr = winInfo.pixelRatio || 2;
+      if (this._renderer) this._renderer.stop();
+      const r = new ChinaMapRenderer(canvas, w, h, dpr, CHINA_GEO, this._weather, PEAKS_DATA.peaks);
+      r.state.mode = this.data.mode;
+      r.state.dayIndex = this.data.dayIndex;
+      r.state.showPeaks = this.data.showPeaks;
+      r.setLayoutPads((this.data.statusBarHeight || 24) + 122, 118);
+      r.state.gridDirty = true;
+      r.state.mapDirty = true;
+      r.start();
+      this._renderer = r;
+    });
+  },
+
+  // 原生 60FPS 单指拖拽 + 双指丝滑缩放（最高 80 倍）+ 点击选山峰/城市/任意点
+  onCanvasTouchStart(e) {
+    const r = this._renderer;
+    if (!r) return;
+    const ts = e.touches || [];
+    const getXY = t => [t.x != null ? t.x : (t.clientX || 0), t.y != null ? t.y : (t.clientY || 0)];
+    if (ts.length === 1) {
+      const [x0, y0] = getXY(ts[0]);
+      this._touch = {
+        mode: 'pan', moved: false,
+        sx: x0, sy: y0,
+        panX: r.state.panX, panY: r.state.panY
+      };
+    } else if (ts.length >= 2) {
+      const [x0, y0] = getXY(ts[0]), [x1, y1] = getXY(ts[1]);
+      this._touch = {
+        mode: 'pinch', moved: true,
+        dist: Math.hypot(x1 - x0, y1 - y0) || 1,
+        zoom: r.state.zoom,
+        mx: (x0 + x1) * 0.5 - r.viewW * 0.5,
+        my: (y0 + y1) * 0.5 - r.viewH * 0.5,
+        panX: r.state.panX, panY: r.state.panY
+      };
+    }
+  },
+
+  onCanvasTouchMove(e) {
+    const r = this._renderer;
+    if (!r) return;
+    const ts = e.touches || [];
+    const getXY = t => [t.x != null ? t.x : (t.clientX || 0), t.y != null ? t.y : (t.clientY || 0)];
+    if (this._touch.mode === 'pan' && ts.length === 1) {
+      const [x0, y0] = getXY(ts[0]);
+      const dx = x0 - this._touch.sx, dy = y0 - this._touch.sy;
+      if (Math.hypot(dx, dy) > 5) this._touch.moved = true;
+      r.state.panX = this._touch.panX + dx;
+      r.state.panY = this._touch.panY + dy;
+      r.state.mapDirty = true;
+    } else if (this._touch.mode === 'pinch' && ts.length >= 2) {
+      const [x0, y0] = getXY(ts[0]), [x1, y1] = getXY(ts[1]);
+      const dist = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const newZoom = core.clamp(this._touch.zoom * (dist / this._touch.dist), 0.85, 80.0);
+      const ratio = newZoom / this._touch.zoom;
+      r.state.panX = this._touch.mx - (this._touch.mx - this._touch.panX) * ratio;
+      r.state.panY = this._touch.my - (this._touch.my - this._touch.panY) * ratio;
+      r.state.zoom = newZoom;
+      r.state.mapDirty = true;
+    }
+  },
+
+  onCanvasTouchEnd(e) {
+    const r = this._renderer;
+    if (!r) return;
+    const changed = e.changedTouches || [];
+    if (this._touch.mode === 'pan' && !this._touch.moved && changed.length === 1) {
+      const t = changed[0];
+      const sx = t.x != null ? t.x : (t.clientX || 0);
+      const sy = t.y != null ? t.y : (t.clientY || 0);
+      const [lon, lat] = r.screenToLonLat(sx, sy);
+      if (isFinite(lon) && isFinite(lat)) {
+        const lp = sampleLightPollution(lon, lat);
+        this.setData({ cursorLat: lat.toFixed(2), cursorLon: lon.toFixed(2), cursorBortle: lp.bortle });
+      }
+      const hit = r.hitTest(sx, sy);
+      if (hit) {
+        if (hit.type === 'peak') {
+          this.selectPeak(hit.payload);
+        } else if (hit.type === 'station') {
+          const st = hit.payload;
+          this._customSeries = null;
+          r.state.selectedType = 'station';
+          r.state.selectedId = st.id;
+          r.state.customSpot = null;
+          r.state.mapDirty = true;
+          const lp = sampleLightPollution(st.lon, st.lat);
+          this.setData({
+            sheetOpen: true, sheetMode: 'detail',
+            selectedSpot: { type: 'station', id: st.id, rawName: st.city, province: st.province, title: `📍 ${st.city}`, subtitle: `${st.province} · ${this.data.activeDate}`, elev: st.elev, bortle: lp.bortle, lon: st.lon, lat: st.lat }
+          });
+          this.refreshSelectedInspector();
+        } else if (hit.type === 'point') {
+          this.inspectArbitraryPoint(hit.lon, hit.lat, `${hit.short}·选定点`, hit.province);
+        }
+      }
+    } else if (!e.touches || e.touches.length === 0) {
+      // 更新屏幕中心坐标与 Bortle
+      const [lon, lat] = r.screenToLonLat(r.viewW * 0.5, r.viewH * 0.5);
+      if (isFinite(lon) && isFinite(lat) && lat > 5 && lat < 60 && lon > 65 && lon < 145) {
+        const lp = sampleLightPollution(lon, lat);
+        this.setData({ cursorLat: lat.toFixed(2), cursorLon: lon.toFixed(2), cursorBortle: lp.bortle });
+      }
+      this._touch.mode = null;
+    }
   },
 
   initRewardedVideoAd() {
@@ -164,60 +306,81 @@ Page({
     });
 
     this.rebuildMapOverlays();
+    if (this._renderer) {
+      this._renderer.state.dayIndex = idx;
+      this._renderer.state.gridDirty = true;
+      this._renderer.state.mapDirty = true;
+    }
     this.refreshSelectedInspector();
   },
 
-  // 将 206 高密气象点渲染为腾讯地图上的彩色气象热力圆 + 山峰/城市标记
+  // 极致流畅渲染：只绘制约 36 个无重叠区域气象圈 + 视口裁剪山峰标注，双指缩放丝滑 60FPS
   rebuildMapOverlays() {
     const d = this.data.dayIndex;
     const mode = this.data.mode;
     const moon = this.data.moonInfo;
     const sts = this._weather.stations;
+    const curScale = this._curScale || this.data.mapScale || 4;
+    const reg = this._curRegion;
 
     const heatCircles = [];
     const markers = [];
     const markerMeta = {};
     let mid = 1;
 
+    // 只选主要省会/核心城市（全国视角 ~34 个圈，彻底消除 206 圈多层重叠导致的缩放掉帧！）
+    // 放大到 scale >= 7 时，仅渲染当前屏幕视口内的站点圈
     for (let i = 0; i < sts.length; i++) {
       const st = sts[i];
-      let val = st.tmean[d];
-      let fill = '#38bdf844';
-      if (mode === 'rain') {
-        val = st.rain[d];
-        if (val < 0.2) continue;
-        fill = val >= 15 ? '#a855f766' : (val >= 5 ? '#3b82f658' : '#38bdf844');
-      } else if (mode === 'snow') {
-        val = st.snow[d];
-        if (val < 0.1) continue;
-        fill = val >= 5 ? '#e0f2fe77' : '#7dd3fc52';
-      } else if (mode === 'cloud') {
-        val = st.cloud[d];
-        fill = val >= 75 ? '#cbd5e150' : (val >= 40 ? '#64748b40' : '#0ea5e922');
-      } else if (mode === 'star') {
-        const sc = core.computeStargazingScore(st.cloud[d], st.hum[d], st.wind[d], st.tmin[d], 3, moon.illum).total;
-        fill = sc >= 75 ? '#34d39955' : (sc >= 50 ? '#38bdf844' : '#6366f130');
-      } else if (mode === 'delta') {
-        val = st.delta[d];
-        fill = val <= -2.5 ? '#2563eb55' : (val >= 2.5 ? '#f9731655' : '#47556922');
+      const inView = !reg || (
+        st.lat >= reg.southwest.latitude - 2.5 && st.lat <= reg.northeast.latitude + 2.5 &&
+        st.lon >= reg.southwest.longitude - 2.5 && st.lon <= reg.northeast.longitude + 2.5
+      );
+      if (curScale >= 7) {
+        if (!inView || (st.grid && curScale >= 10)) continue;
       } else {
-        // 温度渐变圈
-        if (val <= -15) fill = '#3b82f652';
-        else if (val <= 0) fill = '#38bdf848';
-        else if (val <= 12) fill = '#34d39945';
-        else fill = '#fb923c52';
+        if (!st.capital) continue;
       }
 
-      heatCircles.push({
-        latitude: st.lat,
-        longitude: st.lon,
-        color: '#00000000',
-        fillColor: fill,
-        radius: st.grid ? 145000 : 115000,
-        strokeWidth: 0
-      });
+      let val = st.tmean[d];
+      let fill = '#38bdf844';
+      let skipCircle = false;
+      if (mode === 'rain') {
+        val = st.rain[d];
+        if (val < 0.2) skipCircle = true;
+        fill = val >= 15 ? '#a855f758' : (val >= 5 ? '#3b82f64c' : '#38bdf838');
+      } else if (mode === 'snow') {
+        val = st.snow[d];
+        if (val < 0.1) skipCircle = true;
+        fill = val >= 5 ? '#e0f2fe66' : '#7dd3fc44';
+      } else if (mode === 'cloud') {
+        val = st.cloud[d];
+        fill = val >= 75 ? '#cbd5e144' : (val >= 40 ? '#64748b36' : '#0ea5e91c');
+      } else if (mode === 'star') {
+        const sc = core.computeStargazingScore(st.cloud[d], st.hum[d], st.wind[d], st.tmin[d], 3, moon.illum).total;
+        fill = sc >= 75 ? '#34d39948' : (sc >= 50 ? '#38bdf838' : '#6366f128');
+      } else if (mode === 'delta') {
+        val = st.delta[d];
+        fill = val <= -2.5 ? '#2563eb48' : (val >= 2.5 ? '#f9731648' : '#4755691c');
+      } else {
+        if (val <= -15) fill = '#3b82f644';
+        else if (val <= 0) fill = '#38bdf83c';
+        else if (val <= 12) fill = '#34d39938';
+        else fill = '#fb923c44';
+      }
 
-      if (st.capital) {
+      if (!skipCircle && heatCircles.length < 48) {
+        heatCircles.push({
+          latitude: st.lat,
+          longitude: st.lon,
+          color: '#00000000',
+          fillColor: fill,
+          radius: curScale >= 8 ? 55000 : 155000,
+          strokeWidth: 0
+        });
+      }
+
+      if (st.capital || (curScale >= 7 && !st.grid && markers.length < 24)) {
         const label = mode === 'rain' ? `${st.city} ${st.rain[d]}mm`
                     : (mode === 'snow' ? `${st.city} ${st.snow[d]}cm`
                     : (mode === 'cloud' ? `${st.city} 云${st.cloud[d]}%`
@@ -243,11 +406,30 @@ Page({
       }
     }
 
-    // 叠加重点山峰标记（缩放放大后可看更多山峰）
+    // 视口智能裁剪山峰标记：全国缩小时只显示 22 座顶级名山；放大后按当前屏幕视野动态展示当地山峰（上限 30 座）
     if (this.data.showPeaks) {
-      const minPrio = this.data.mapScale >= 7 ? 1 : 2;
-      const flagship = PEAKS_DATA.peaks.filter(p => p[6] >= minPrio).slice(0, 65);
-      for (const p of flagship) {
+      const minPrio = curScale >= 9 ? 0 : (curScale >= 6.5 ? 1 : 2);
+      const maxPeaks = curScale >= 6.5 ? 30 : 22;
+      const minDegGap = curScale >= 10 ? 0.08 : (curScale >= 7 ? 0.25 : 1.2);
+      const picked = [];
+      for (let i = 0; i < PEAKS_DATA.peaks.length && picked.length < maxPeaks; i++) {
+        const p = PEAKS_DATA.peaks[i];
+        if (p[6] < minPrio) continue;
+        if (reg && curScale >= 6) {
+          if (p[3] < reg.southwest.latitude || p[3] > reg.northeast.latitude ||
+              p[2] < reg.southwest.longitude || p[2] > reg.northeast.longitude) continue;
+        }
+        let tooClose = false;
+        for (let j = 0; j < picked.length; j++) {
+          if (Math.abs(p[2] - picked[j][2]) < minDegGap && Math.abs(p[3] - picked[j][3]) < minDegGap) {
+            tooClose = true; break;
+          }
+        }
+        if (tooClose) continue;
+        picked.push(p);
+      }
+
+      for (const p of picked) {
         const id = mid++;
         markerMeta[id] = { type: 'peak', peak: p };
         markers.push({
@@ -263,7 +445,7 @@ Page({
             borderRadius: 6,
             bgColor: '#06151bdd',
             padding: 3,
-            display: this.data.mapScale >= 6 ? 'ALWAYS' : 'BYCLICK'
+            display: curScale >= 7.5 ? 'ALWAYS' : 'BYCLICK'
           }
         });
       }
@@ -480,13 +662,34 @@ Page({
 
   // 事件响应
   onSwitchMode(e) {
-    this.setData({ mode: e.currentTarget.dataset.mode });
-    this.rebuildMapOverlays();
+    const mode = e.currentTarget.dataset.mode;
+    this.setData({ mode, legend: LEGENDS[mode] || LEGENDS.all });
+    if (this._renderer) {
+      this._renderer.state.mode = mode;
+      this._renderer.state.gridDirty = true;
+      this._renderer.state.mapDirty = true;
+    }
+    if (this.data.useSatelliteMap) this.rebuildMapOverlays();
   },
-  onToggleSatellite() { this.setData({ isSatellite: !this.data.isSatellite }); },
+  onToggleSatellite() {
+    const next = !this.data.useSatelliteMap;
+    if (next && this._renderer) {
+      this._renderer.stop();
+      this._renderer = null;
+    }
+    this.setData({ useSatelliteMap: next }, () => {
+      if (next) this.rebuildMapOverlays();
+      else this.initMapCanvas();
+    });
+  },
   onTogglePeaks() {
-    this.setData({ showPeaks: !this.data.showPeaks });
-    this.rebuildMapOverlays();
+    const next = !this.data.showPeaks;
+    this.setData({ showPeaks: next });
+    if (this._renderer) {
+      this._renderer.state.showPeaks = next;
+      this._renderer.state.mapDirty = true;
+    }
+    if (this.data.useSatelliteMap) this.rebuildMapOverlays();
   },
   onOpenSheet() { this.setData({ sheetOpen: true, sheetMode: 'detail' }); },
   onOpenRankings() { this.setData({ sheetOpen: true, sheetMode: 'rankings' }); },
@@ -543,6 +746,38 @@ Page({
       fail: () => wx.showToast({ title: '请在设置中允许定位权限', icon: 'none' })
     });
   },
+  onZoomIn() {
+    if (this._renderer) {
+      this._renderer.zoomBy(1.55);
+      return;
+    }
+    const next = Math.min(18, Math.round((this._curScale || this.data.mapScale || 4) + 2));
+    this._curScale = next;
+    this.setData({ mapScale: next });
+  },
+  onZoomOut() {
+    if (this._renderer) {
+      this._renderer.zoomBy(0.65);
+      return;
+    }
+    const next = Math.max(3, Math.round((this._curScale || this.data.mapScale || 4) - 2));
+    this._curScale = next;
+    this.setData({ mapScale: next });
+  },
+  onZoomReset() {
+    if (this._renderer) {
+      this._renderer.resetView();
+      return;
+    }
+    this._curScale = config.defaultCenter.scale;
+    this._curRegion = null;
+    this.setData({
+      mapLat: config.defaultCenter.latitude,
+      mapLon: config.defaultCenter.longitude,
+      mapScale: config.defaultCenter.scale
+    });
+    this.rebuildMapOverlays();
+  },
   onRegionChange(e) {
     if (e.type === 'end') {
       const mapCtx = wx.createMapContext('chinaMap', this);
@@ -551,6 +786,22 @@ Page({
           this.setData({
             cursorLat: res.latitude.toFixed(2),
             cursorLon: res.longitude.toFixed(2)
+          });
+        }
+      });
+      mapCtx.getScale({
+        success: sRes => {
+          const sc = sRes.scale || 4;
+          this._curScale = sc;
+          const bucket = sc >= 9 ? 3 : (sc >= 6.5 ? 2 : 1);
+          mapCtx.getRegion({
+            success: rRes => {
+              this._curRegion = rRes;
+              if (bucket !== this._lastZoomBucket || sc >= 6.5) {
+                this._lastZoomBucket = bucket;
+                this.rebuildMapOverlays();
+              }
+            }
           });
         }
       });
@@ -580,17 +831,24 @@ Page({
       this.inspectArbitraryPoint(longitude, latitude, '地图选定点');
     }
   },
-  async inspectArbitraryPoint(lon, lat, fallbackName) {
+  async inspectArbitraryPoint(lon, lat, fallbackName, provinceHint) {
     // 先用最近气象站即时显示，同时异步调云函数取精确坐标气象与腾讯逆地理地名
     let nearest = this._weather.stations[0], bestD = 1e9;
     for (const s of this._weather.stations) {
       const d2 = (s.lon - lon) ** 2 + (s.lat - lat) ** 2;
       if (d2 < bestD) { bestD = d2; nearest = s; }
     }
+    const lp = sampleLightPollution(lon, lat);
     this._customSeries = nearest;
+    if (this._renderer) {
+      this._renderer.state.selectedType = 'custom';
+      this._renderer.state.selectedId = `${lon.toFixed(2)},${lat.toFixed(2)}`;
+      this._renderer.state.customSpot = { lon, lat };
+      this._renderer.state.mapDirty = true;
+    }
     this.setData({
-      sheetOpen: true,
-      selectedSpot: { type: 'custom', rawName: fallbackName, title: `📍 ${fallbackName}`, subtitle: `${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`, elev: nearest.elev, bortle: 3, lon, lat }
+      sheetOpen: true, sheetMode: 'detail',
+      selectedSpot: { type: 'custom', rawName: fallbackName, province: provinceHint || '', title: `📍 ${fallbackName}`, subtitle: `${provinceHint ? provinceHint + ' · ' : ''}${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`, elev: nearest.elev, bortle: lp.bortle, lon, lat }
     });
     this.refreshSelectedInspector();
 
@@ -621,9 +879,16 @@ Page({
       const d2 = (s.lon - p[2]) ** 2 + (s.lat - p[3]) ** 2;
       if (d2 < bestD) { bestD = d2; nearest = s; }
     }
+    const lp = sampleLightPollution(p[2], p[3]);
     this._customSeries = nearest;
+    if (this._renderer) {
+      this._renderer.state.selectedType = 'peak';
+      this._renderer.state.selectedId = p[0];
+      this._renderer.state.customSpot = { lon: p[2], lat: p[3] };
+      this._renderer.centerOnLonLat(p[2], p[3], Math.max(this._renderer.state.zoom, 6.0));
+    }
     this.setData({
-      sheetOpen: true,
+      sheetOpen: true, sheetMode: 'detail',
       mapLat: p[3],
       mapLon: p[2],
       mapScale: 8,
@@ -636,7 +901,7 @@ Page({
         elev: p[4],
         baseElev: p[5],
         modelElev: nearest.elev,
-        bortle: 2,
+        bortle: lp.bortle,
         lon: p[2],
         lat: p[3]
       }
