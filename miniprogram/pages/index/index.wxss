@@ -221,19 +221,21 @@
 .bottom-sheet {
   position: fixed;
   left: 0; right: 0; bottom: 0;
-  height: 78vh;
+  height: 82vh;
   z-index: 30;
   background: rgba(9,15,28,0.97);
   border-top: 1px solid rgba(148,163,184,0.28);
   border-radius: 34rpx 34rpx 0 0;
   transform: translateY(104%);
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  display: flex; flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .bottom-sheet.open { transform: translateY(0); }
-.sheet-handle-bar { padding: 16rpx 0 8rpx; display: flex; justify-content: center; }
+.sheet-handle-bar { height: 48rpx; display: flex; align-items: center; justify-content: center; }
 .sheet-handle { width: 76rpx; height: 8rpx; border-radius: 999rpx; background: rgba(148,163,184,0.38); }
-.sheet-scroll { flex: 1; padding: 8rpx 26rpx calc(36rpx + env(safe-area-inset-bottom)); }
+.sheet-scroll { width: 100%; height: calc(82vh - 48rpx); box-sizing: border-box; }
+.sheet-inner { padding: 6rpx 26rpx calc(140rpx + env(safe-area-inset-bottom)); box-sizing: border-box; }
 
 .spot-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16rpx; }
 .spot-title { font-size: 34rpx; font-weight: 800; color: #f8fafc; display: block; }

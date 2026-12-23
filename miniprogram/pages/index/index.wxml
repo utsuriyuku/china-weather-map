@@ -107,7 +107,8 @@
   <view class="bottom-sheet {{sheetOpen ? 'open' : ''}}">
     <view class="sheet-handle-bar" bindtap="onCloseSheet"><view class="sheet-handle"></view></view>
 
-    <scroll-view class="sheet-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+    <scroll-view class="sheet-scroll" scroll-y enhanced bounces show-scrollbar="{{false}}">
+      <view class="sheet-inner">
       <!-- 独立顶层：全国 4,500 座山峰名录与榜单视图 -->
       <view wx:if="{{sheetMode === 'rankings'}}">
         <view class="spot-head">
@@ -371,6 +372,7 @@
       </view>
 
       <view class="footer-note">数据: Open-Meteo + 和风/彩云 + 腾讯位置服务 + NASA VIIRS + OSM</view>
+      </view>
     </scroll-view>
   </view>
 </view>

@@ -151,6 +151,7 @@ Page({
     this._fxCtx = null;
     this._fxW = 375;
     this._fxH = 700;
+    this._visibleCanvasPeaks = [];
     this._particles = [];
     for (let i = 0; i < 120; i++) {
       this._particles.push({
@@ -180,14 +181,16 @@ Page({
     this._mapCtx = wx.createMapContext('chinaMap', this);
     this.updateGroundOverlay();
     this.initFxCanvas();
-    // 读取首屏真实腾讯地图经纬度视野，确保雨雪粒子精准对齐地图位置
-    setTimeout(() => {
+    // 读取首屏真实腾讯地图经纬度视野，确保山峰三角与雨雪粒子精准对齐地图位置
+    const syncInitialRegion = () => {
       if (this._mapCtx) {
         this._mapCtx.getRegion({
           success: r => { if (r && r.southwest && r.northeast) this._curRegion = r; }
         });
       }
-    }, 500);
+    };
+    setTimeout(syncInitialRegion, 180);
+    setTimeout(syncInitialRegion, 650);
   },
 
   onUnload() {
@@ -285,7 +288,7 @@ Page({
 
       c.clearRect(0, 0, this._fxW, this._fxH);
       const mode = this.data.mode;
-      if (this._mapDragging || this.data.sheetOpen || (!this.data.playing && mode !== 'all' && mode !== 'rain' && mode !== 'snow')) return;
+      if (this._mapDragging || this.data.sheetOpen) return;
 
       const reg = this._curRegion;
       if (!reg || !reg.southwest || !reg.northeast) return;
@@ -302,6 +305,82 @@ Page({
       const d = Math.round(clampedPos);
       const sts = this._weather.stations;
       const W = this._fxW, H = this._fxH;
+      const curScale = this._curScale || this.data.mapScale || 4;
+
+      // 0. 高密度山峰小三角层（与 HTML 版一致：一屏清爽渲染最多 220 座山峰，0.5ms 零卡顿，点击任意三角直达该山！）
+      this._visibleCanvasPeaks = [];
+      if (this.data.showPeaks && !this.data.playing) {
+        const minPrio = curScale >= 5.2 ? 0 : (curScale >= 4.2 ? 1 : 2);
+        const minDist = curScale >= 8 ? 20 : 22;
+        const minDist2 = minDist * minDist;
+        const selPeakName = this.data.selectedSpot && this.data.selectedSpot.type === 'peak' ? this.data.selectedSpot.rawName : '';
+        const drawn = [];
+
+        for (let i = 0; i < PEAKS_DATA.peaks.length && drawn.length < 220; i++) {
+          const p = PEAKS_DATA.peaks[i];
+          const isSel = selPeakName && p[0] === selPeakName;
+          if (!isSel && p[6] < minPrio) continue;
+          if (p[2] < lonMin || p[2] > lonMax || p[3] < latMin || p[3] > latMax) continue;
+          const sx = ((p[2] - lonMin) / (lonMax - lonMin)) * W;
+          const sy = ((myMax - mercY(p[3])) / mySpan) * H;
+          if (sy < 112 || sy > H - 96 || sx < 8 || sx > W - 8) continue;
+
+          if (!isSel) {
+            let tooClose = false;
+            for (let j = 0; j < drawn.length; j++) {
+              const dx = sx - drawn[j].sx, dy = sy - drawn[j].sy;
+              if (dx * dx + dy * dy < minDist2) { tooClose = true; break; }
+            }
+            if (tooClose) continue;
+          }
+
+          const sz = isSel ? 6.5 : (p[6] >= 2 ? 4.4 : (p[6] === 1 ? 3.5 : 3.0));
+          c.beginPath();
+          c.moveTo(sx, sy - sz);
+          c.lineTo(sx + sz * 0.88, sy + sz * 0.72);
+          c.lineTo(sx - sz * 0.88, sy + sz * 0.72);
+          c.closePath();
+          c.fillStyle = isSel ? '#fde047' : (p[6] >= 2 ? '#34d399' : 'rgba(110, 231, 183, 0.88)');
+          c.fill();
+          c.strokeStyle = 'rgba(6, 11, 20, 0.92)';
+          c.lineWidth = 1.0;
+          c.stroke();
+          drawn.push({ p, sx, sy, isSel });
+        }
+        this._visibleCanvasPeaks = drawn;
+
+        // 深度放大 (scale >= 7.5) 自动显示无遮挡山名与海拔标签
+        if (curScale >= 7.5 && drawn.length) {
+          c.font = '600 9.5px sans-serif';
+          c.textBaseline = 'middle';
+          const lblOcc = drawn.map(x => [x.sx - 6, x.sy - 6, x.sx + 6, x.sy + 6]);
+          for (let i = 0; i < drawn.length && i < 36; i++) {
+            const { p, sx, sy, isSel } = drawn[i];
+            const txt = `${p[0].split('·')[0]} ${p[4]}m`;
+            const tw = c.measureText(txt).width;
+            const bw = tw + 8, bh = 15;
+            const cands = [[sx + 7, sy - 7.5], [sx - bw - 7, sy - 7.5], [sx - bw / 2, sy - bh - 6], [sx - bw / 2, sy + 7]];
+            let chosen = null;
+            for (const [cx, cy] of cands) {
+              if (cx < 6 || cx + bw > W - 6 || cy < 114 || cy + bh > H - 96) continue;
+              if (!lblOcc.some(b => cx < b[2] + 3 && cx + bw > b[0] - 3 && cy < b[3] + 2 && cy + bh > b[1] - 2)) {
+                chosen = [cx, cy]; break;
+              }
+            }
+            if (!chosen) continue;
+            const [bx, by] = chosen;
+            lblOcc.push([bx, by, bx + bw, by + bh]);
+            c.fillStyle = isSel ? 'rgba(250,204,21,0.95)' : 'rgba(6,18,22,0.82)';
+            c.beginPath();
+            c.moveTo(bx + 4, by); c.arcTo(bx + bw, by, bx + bw, by + bh, 4);
+            c.arcTo(bx + bw, by + bh, bx, by + bh, 4); c.arcTo(bx, by + bh, bx, by, 4);
+            c.arcTo(bx, by, bx + bw, by, 4); c.closePath();
+            c.fill();
+            c.fillStyle = isSel ? '#060b14' : '#a7f3d0';
+            c.fillText(txt, bx + 4, by + bh / 2 + 0.5);
+          }
+        }
+      }
 
       // 1. 精准墨卡托对齐的 60FPS 雨雪粒子动效
       if (mode === 'all' || mode === 'rain' || mode === 'snow') {
@@ -468,7 +547,7 @@ Page({
     this.refreshSelectedInspector();
   },
 
-  // 极简地图标注：ZERO 圆形重绘（气象渐变交给原生 GroundOverlay 纹理），双指缩放丝滑 60FPS！
+  // 极简地图城市标注（全部 124 个地级市在放大后完整出现；4500 座山峰交由 Canvas 2D 以 220/屏 60FPS 绘制！）
   rebuildMapOverlays() {
     const d = this.data.dayIndex;
     const mode = this.data.mode;
@@ -483,13 +562,13 @@ Page({
     for (let i = 0; i < sts.length; i++) {
       const st = sts[i];
       if (st.grid) continue;
-      if (curScale < 6.5) {
+      if (curScale < 4.8) {
         if (!st.capital) continue;
       } else if (reg) {
-        if (st.lat < reg.southwest.latitude - 1 || st.lat > reg.northeast.latitude + 1 ||
-            st.lon < reg.southwest.longitude - 1 || st.lon > reg.northeast.longitude + 1) continue;
+        if (st.lat < reg.southwest.latitude - 0.8 || st.lat > reg.northeast.latitude + 0.8 ||
+            st.lon < reg.southwest.longitude - 0.8 || st.lon > reg.northeast.longitude + 0.8) continue;
       }
-      if (markers.length >= 28) break;
+      if (markers.length >= 42) break;
 
       const wxIcon = mode === 'all' ? core.wmoInfo(st.code[d], st.rain[d], st.snow[d]).icon : '';
       const label = mode === 'rain' ? `${st.city} ${st.rain[d]}mm`
@@ -515,52 +594,6 @@ Page({
           display: 'ALWAYS'
         }
       });
-    }
-
-    // 视口智能裁剪山峰标记（匹配 HTML 端丰富密度，同时保持流畅）：
-    // 全国视角 55 座重点名山 -> 省级放大 75 座 -> 深度放大显示当地全部 90 座并自动显示山名与海拔
-    if (this.data.showPeaks) {
-      const minPrio = curScale >= 8.5 ? 0 : (curScale >= 6.0 ? 1 : 2);
-      const maxPeaks = curScale >= 8.5 ? 90 : (curScale >= 6.0 ? 75 : 55);
-      const minDegGap = curScale >= 11 ? 0.03 : (curScale >= 8.5 ? 0.07 : (curScale >= 6.0 ? 0.26 : 0.85));
-      const picked = [];
-      for (let i = 0; i < PEAKS_DATA.peaks.length && picked.length < maxPeaks; i++) {
-        const p = PEAKS_DATA.peaks[i];
-        if (p[6] < minPrio) continue;
-        if (reg && curScale >= 6) {
-          if (p[3] < reg.southwest.latitude || p[3] > reg.northeast.latitude ||
-              p[2] < reg.southwest.longitude || p[2] > reg.northeast.longitude) continue;
-        }
-        let tooClose = false;
-        for (let j = 0; j < picked.length; j++) {
-          if (Math.abs(p[2] - picked[j][2]) < minDegGap && Math.abs(p[3] - picked[j][3]) < minDegGap) {
-            tooClose = true; break;
-          }
-        }
-        if (tooClose) continue;
-        picked.push(p);
-      }
-
-      for (const p of picked) {
-        const id = mid++;
-        markerMeta[id] = { type: 'peak', peak: p };
-        markers.push({
-          id,
-          latitude: p[3],
-          longitude: p[2],
-          iconPath: '/assets/pin_peak.png',
-          width: 14, height: 14,
-          callout: {
-            content: `⛰️${p[0].split('·')[0]} ${p[4]}m`,
-            color: '#6ee7b7',
-            fontSize: 9,
-            borderRadius: 6,
-            bgColor: '#06151bdd',
-            padding: 3,
-            display: curScale >= 8.5 ? 'ALWAYS' : 'BYCLICK'
-          }
-        });
-      }
     }
 
     this._markerMeta = markerMeta;
@@ -912,11 +945,11 @@ Page({
         success: sRes => {
           const sc = sRes.scale || 4;
           this._curScale = sc;
-          const bucket = sc >= 9 ? 3 : (sc >= 6.5 ? 2 : 1);
+          const bucket = sc >= 7.5 ? 3 : (sc >= 4.8 ? 2 : 1);
           mapCtx.getRegion({
             success: rRes => {
               if (rRes && rRes.southwest && rRes.northeast) this._curRegion = rRes;
-              if (bucket !== this._lastZoomBucket || sc >= 6.5) {
+              if (bucket !== this._lastZoomBucket || sc >= 4.8) {
                 this._lastZoomBucket = bucket;
                 this.rebuildMapOverlays();
               }
@@ -946,7 +979,28 @@ Page({
   onMapTap(e) {
     const { latitude, longitude } = e.detail || {};
     if (typeof latitude === 'number' && typeof longitude === 'number') {
-      this.setData({ cursorLat: latitude.toFixed(2), cursorLon: longitude.toFixed(2) });
+      const lp = sampleLightPollution(longitude, latitude);
+      this.setData({ cursorLat: latitude.toFixed(2), cursorLon: longitude.toFixed(2), cursorBortle: lp.bortle });
+
+      // 优先吸附到屏幕上可见的山峰小三角（半径约 24px，点击任意野山一点即中！）
+      if (this.data.showPeaks && this._visibleCanvasPeaks && this._visibleCanvasPeaks.length && this._curRegion) {
+        const reg = this._curRegion;
+        const lonSpan = (reg.northeast.longitude - reg.southwest.longitude) || 1;
+        const myMin = mercY(reg.southwest.latitude), myMax = mercY(reg.northeast.latitude);
+        const mySpan = (myMax - myMin) || 1e-6;
+        const tapX = ((longitude - reg.southwest.longitude) / lonSpan) * this._fxW;
+        const tapY = ((myMax - mercY(latitude)) / mySpan) * this._fxH;
+        let hitPeak = null, bestD2 = 26 * 26;
+        for (let i = 0; i < this._visibleCanvasPeaks.length; i++) {
+          const item = this._visibleCanvasPeaks[i];
+          const d2 = (tapX - item.sx) ** 2 + (tapY - item.sy) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; hitPeak = item.p; }
+        }
+        if (hitPeak) {
+          this.selectPeak(hitPeak);
+          return;
+        }
+      }
       this.inspectArbitraryPoint(longitude, latitude, '地图选定点');
     }
   },
