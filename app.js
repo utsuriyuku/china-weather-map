@@ -3062,7 +3062,7 @@ async function bootstrap() {
   try {
     // Stage 1 (Fast First Paint): ONLY fetch China GeoJSON + Weather Grid (2 files!)
     const [geo, weather] = await Promise.all([
-      fetch('./data/china_geo.json').then(r => r.json()),
+      fetch('./data/china_geo.json?v=20261223e').then(r => r.json()),
       fetch('./data/weather_grid.json', { cache: 'no-cache' }).then(r => r.json())
     ]);
 
