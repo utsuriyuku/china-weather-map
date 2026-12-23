@@ -411,7 +411,7 @@ class WeatherOverlayGenerator {
       rgba[o] = rgb[0]; rgba[o + 1] = rgb[1]; rgba[o + 2] = rgb[2]; rgba[o + 3] = alpha;
     }
 
-    // 在综合/气温模式下直接在热力图上刻画清晰的 0°C 冰冻等温线！
+    // 在综合/气温模式下直接在热力图上刻画清晰的 2px 冰蓝虚线 0°C 冰冻等温线（随小数 dayPos 连续流动）
     if (mode === 'all' || mode === 'temp') {
       const W = this.W, H = this.H, tf = this.tempField, lm = this.landMask;
       for (let y = 0; y < H - 1; y++) {
@@ -420,10 +420,13 @@ class WeatherOverlayGenerator {
           if (!lm[p] || !lm[p + 1] || !lm[p + W]) continue;
           const t0 = tf[p], tR = tf[p + 1], tB = tf[p + W];
           if ((t0 >= 0) !== (tR >= 0) || (t0 >= 0) !== (tB >= 0)) {
-            // 虚线效果
-            if (((x + y) & 3) < 2) {
+            if (((x + y) & 5) < 3) {
               const o = p * 4;
-              rgba[o] = 240; rgba[o + 1] = 249; rgba[o + 2] = 255; rgba[o + 3] = 245;
+              rgba[o] = 224; rgba[o + 1] = 246; rgba[o + 2] = 255; rgba[o + 3] = 255;
+              if (x + 1 < W && lm[p + 1]) {
+                const o2 = (p + 1) * 4;
+                rgba[o2] = 224; rgba[o2 + 1] = 246; rgba[o2 + 2] = 255; rgba[o2 + 3] = 220;
+              }
             }
           }
         }

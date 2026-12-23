@@ -33,6 +33,44 @@ const MODES = [
   { id: 'delta', icon: '📉', label: '变温' }
 ];
 
+const DEG = Math.PI / 180;
+function mercY(lat) {
+  const rad = Math.max(-85, Math.min(85, lat)) * DEG;
+  return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+}
+const PLAY_CITIES = new Set([
+  'beijing', 'shanghai', 'guangzhou', 'harbin', 'urumqi', 'lhasa', 'chengdu', 'wuhan', 'xian',
+  'kunming', 'shenyang', 'haikou', 'taipei', 'lanzhou', 'hohhot', 'zhengzhou', 'hangzhou',
+  'fuzhou', 'mohe', 'kashgar', 'sanya', 'chongqing', 'xining', 'guiyang', 'nanning', 'jinan',
+  'changsha', 'nanchang', 'hongkong'
+]);
+
+function drawMiniWxIcon(c, kind, cx, cy) {
+  c.save();
+  if (kind === 'clear') {
+    c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(cx, cy, 3.0, 0, Math.PI * 2); c.fill();
+  } else if (kind === 'partly') {
+    c.fillStyle = '#fbbf24'; c.beginPath(); c.arc(cx - 1.3, cy - 1.3, 2.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e2e8f0';
+    c.beginPath(); c.arc(cx - 0.7, cy + 1.1, 2.0, 0, Math.PI * 2); c.arc(cx + 1.5, cy + 1.1, 1.8, 0, Math.PI * 2); c.arc(cx + 0.5, cy - 0.2, 2.0, 0, Math.PI * 2); c.fill();
+  } else if (kind === 'cloud' || kind === 'fog') {
+    c.fillStyle = kind === 'fog' ? '#94a3b8' : '#cbd5e1';
+    c.beginPath(); c.arc(cx - 1.5, cy + 0.8, 2.0, 0, Math.PI * 2); c.arc(cx + 1.5, cy + 0.8, 1.8, 0, Math.PI * 2); c.arc(cx, cy - 0.5, 2.2, 0, Math.PI * 2); c.fill();
+  } else if (kind === 'rain') {
+    c.fillStyle = '#94a3b8';
+    c.beginPath(); c.arc(cx - 1.4, cy - 1.0, 1.8, 0, Math.PI * 2); c.arc(cx + 1.3, cy - 1.0, 1.6, 0, Math.PI * 2); c.arc(cx, cy - 2.0, 1.9, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#38bdf8'; c.lineWidth = 1.1;
+    c.beginPath(); c.moveTo(cx - 1.3, cy + 1.0); c.lineTo(cx - 2.0, cy + 3.2); c.moveTo(cx + 1.1, cy + 1.0); c.lineTo(cx + 0.4, cy + 3.2); c.stroke();
+  } else {
+    c.strokeStyle = '#e0f2fe'; c.lineWidth = 1.0;
+    for (let a = 0; a < 3; a++) {
+      const ang = a * Math.PI / 3, dx = Math.cos(ang) * 3.1, dy = Math.sin(ang) * 3.1;
+      c.beginPath(); c.moveTo(cx - dx, cy - dy); c.lineTo(cx + dx, cy + dy); c.stroke();
+    }
+  }
+  c.restore();
+}
+
 let playTimer = null;
 let rewardedAd = null;
 let searchDebounce = null;
@@ -247,7 +285,7 @@ Page({
 
       c.clearRect(0, 0, this._fxW, this._fxH);
       const mode = this.data.mode;
-      if (this._mapDragging || this.data.sheetOpen || (mode !== 'all' && mode !== 'rain' && mode !== 'snow')) return;
+      if (this._mapDragging || this.data.sheetOpen || (!this.data.playing && mode !== 'all' && mode !== 'rain' && mode !== 'snow')) return;
 
       const reg = this._curRegion;
       if (!reg || !reg.southwest || !reg.northeast) return;
@@ -255,53 +293,113 @@ Page({
       const latMin = reg.southwest.latitude, latMax = reg.northeast.latitude;
       if (lonMax <= lonMin || latMax <= latMin) return;
 
-      const d = this.data.dayIndex;
+      const myMin = mercY(latMin), myMax = mercY(latMax);
+      const mySpan = (myMax - myMin) || 1e-6;
+      const dPos = this.data.playing && typeof this._dayPos === 'number' ? this._dayPos : this.data.dayIndex;
+      const maxD = this._weather.dates.length - 1;
+      const clampedPos = Math.max(0, Math.min(maxD, dPos));
+      const i0 = Math.floor(clampedPos), i1 = Math.min(maxD, i0 + 1), frac = clampedPos - i0;
+      const d = Math.round(clampedPos);
       const sts = this._weather.stations;
       const W = this._fxW, H = this._fxH;
 
-      for (let i = 0; i < this._particles.length; i++) {
-        const p = this._particles[i];
-        p.life += dt * p.speed;
-        if (p.life >= 1) {
-          p.life -= 1;
-          p.ox = (Math.random() - 0.5) * 3.2;
-          p.oy = (Math.random() - 0.5) * 2.4;
-        }
-        const st = sts[p.stIdx];
-        const rain = st.rain[d], snow = st.snow[d];
-        const showSnow = snow >= 0.12 && (mode === 'all' || mode === 'snow');
-        const showRain = !showSnow && rain >= 0.4 && (mode === 'all' || mode === 'rain');
-        if (!showSnow && !showRain) continue;
+      // 1. 精准墨卡托对齐的 60FPS 雨雪粒子动效
+      if (mode === 'all' || mode === 'rain' || mode === 'snow') {
+        for (let i = 0; i < this._particles.length; i++) {
+          const p = this._particles[i];
+          p.life += dt * p.speed;
+          if (p.life >= 1) {
+            p.life -= 1;
+            p.ox = (Math.random() - 0.5) * 3.2;
+            p.oy = (Math.random() - 0.5) * 2.4;
+          }
+          const st = sts[p.stIdx];
+          const rain = st.rain[d], snow = st.snow[d];
+          const showSnow = snow >= 0.12 && (mode === 'all' || mode === 'snow');
+          const showRain = !showSnow && rain >= 0.4 && (mode === 'all' || mode === 'rain');
+          if (!showSnow && !showRain) continue;
 
-        const lon = st.lon + p.ox;
-        const lat = st.lat + p.oy;
-        if (lon < lonMin || lon > lonMax || lat < latMin || lat > latMax) continue;
+          const lon = st.lon + p.ox;
+          const lat = st.lat + p.oy;
+          if (lon < lonMin || lon > lonMax || lat < latMin || lat > latMax) continue;
 
-        const sx = ((lon - lonMin) / (lonMax - lonMin)) * W;
-        const sy = ((latMax - lat) / (latMax - latMin)) * H;
-        if (sy < 110 || sy > H - 95) continue;
+          const sx = ((lon - lonMin) / (lonMax - lonMin)) * W;
+          const sy = ((myMax - mercY(lat)) / mySpan) * H;
+          if (sy < 110 || sy > H - 95) continue;
 
-        const alpha = Math.sin(p.life * Math.PI) * 0.9;
-        if (showSnow) {
-          const x = sx + Math.sin(p.life * 6.2 + i) * 7;
-          const y = sy - 14 + p.life * 28;
-          c.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-          c.beginPath();
-          c.arc(x, y, 1.8 + p.size, 0, Math.PI * 2);
-          c.fill();
-        } else {
-          const len = 8 + p.size * 6;
-          const x = sx - p.life * 8;
-          const y = sy - 18 + p.life * 36;
-          c.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
-          c.lineWidth = 1.5;
-          c.beginPath();
-          c.moveTo(x, y);
-          c.lineTo(x - 3, y + len);
-          c.stroke();
+          const alpha = Math.sin(p.life * Math.PI) * 0.9;
+          if (showSnow) {
+            const x = sx + Math.sin(p.life * 6.2 + i) * 7;
+            const y = sy - 14 + p.life * 28;
+            c.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+            c.beginPath();
+            c.arc(x, y, 1.8 + p.size, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            const len = 8 + p.size * 6;
+            const x = sx - p.life * 8;
+            const y = sy - 18 + p.life * 36;
+            c.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.moveTo(x, y);
+            c.lineTo(x - 3, y + len);
+            c.stroke();
+          }
         }
       }
-    }, 40);
+
+      // 2. 播放期间在 Canvas 上直接绘制零闪烁、连续平滑变化的城市数值标签（彻底告别原生 marker 闪烁跳动！）
+      if (this.data.playing) {
+        c.font = '600 10px sans-serif';
+        c.textBaseline = 'middle';
+        const placed = [];
+        for (let i = 0; i < sts.length; i++) {
+          const st = sts[i];
+          if (st.grid || !PLAY_CITIES.has(st.id)) continue;
+          if (st.lon < lonMin || st.lon > lonMax || st.lat < latMin || st.lat > latMax) continue;
+          const sx = ((st.lon - lonMin) / (lonMax - lonMin)) * W;
+          const sy = ((myMax - mercY(st.lat)) / mySpan) * H;
+          if (sx < 14 || sx > W - 14 || sy < 118 || sy > H - 108) continue;
+
+          let valTxt = '', wxKind = null;
+          if (mode === 'rain') {
+            const rv = core.lerp(st.rain[i0], st.rain[i1], frac);
+            valTxt = rv >= 0.1 ? `${rv.toFixed(1)}mm` : '无雨';
+          } else if (mode === 'snow') {
+            const sv = core.lerp(st.snow[i0], st.snow[i1], frac);
+            valTxt = sv >= 0.1 ? `${sv.toFixed(1)}cm` : '无雪';
+          } else if (mode === 'cloud') {
+            valTxt = `${Math.round(core.lerp(st.cloud[i0], st.cloud[i1], frac))}%`;
+          } else if (mode === 'delta') {
+            const dv = core.lerp(st.delta[i0], st.delta[i1], frac);
+            valTxt = `${dv >= 0 ? '+' : ''}${dv.toFixed(1)}°`;
+          } else {
+            if (mode === 'all') wxKind = core.wmoInfo(st.code[d], st.rain[d], st.snow[d]).kind;
+            valTxt = `${Math.round(core.lerp(st.tmean[i0], st.tmean[i1], frac))}°`;
+          }
+          const txt = `${st.city} ${valTxt}`;
+          const iconSlot = wxKind ? 11 : 0;
+          const tw = c.measureText(txt).width;
+          const bw = tw + 10 + iconSlot, bh = 17;
+          const bx = sx - bw / 2, by = sy - bh - 4;
+          if (placed.some(b => bx < b[2] + 4 && bx + bw > b[0] - 4 && by < b[3] + 3 && by + bh > b[1] - 3)) continue;
+          placed.push([bx, by, bx + bw, by + bh]);
+
+          c.fillStyle = 'rgba(8, 14, 26, 0.86)';
+          c.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+          c.lineWidth = 0.8;
+          c.beginPath();
+          c.moveTo(bx + 5, by); c.arcTo(bx + bw, by, bx + bw, by + bh, 5);
+          c.arcTo(bx + bw, by + bh, bx, by + bh, 5); c.arcTo(bx, by + bh, bx, by, 5);
+          c.arcTo(bx, by, bx + bw, by, 5); c.closePath();
+          c.fill(); c.stroke();
+          if (wxKind) drawMiniWxIcon(c, wxKind, bx + 8, by + bh / 2);
+          c.fillStyle = '#f8fafc';
+          c.fillText(txt, bx + 5 + iconSlot, by + bh / 2 + 0.5);
+        }
+      }
+    }, 36);
   },
 
   initRewardedVideoAd() {
@@ -393,11 +491,12 @@ Page({
       }
       if (markers.length >= 28) break;
 
+      const wxIcon = mode === 'all' ? core.wmoInfo(st.code[d], st.rain[d], st.snow[d]).icon : '';
       const label = mode === 'rain' ? `${st.city} ${st.rain[d]}mm`
                   : (mode === 'snow' ? `${st.city} ${st.snow[d]}cm`
                   : (mode === 'cloud' ? `${st.city} 云${st.cloud[d]}%`
                   : (mode === 'light' ? `${st.city} B${sampleLightPollution(st.lon, st.lat).bortle}`
-                  : `${st.city} ${Math.round(st.tmean[d])}°`)));
+                  : `${wxIcon}${st.city} ${Math.round(st.tmean[d])}°`)));
       const id = mid++;
       markerMeta[id] = { type: 'station', id: st.id };
       markers.push({
@@ -418,11 +517,12 @@ Page({
       });
     }
 
-    // 视口智能裁剪山峰标记：全国缩小时只显示 20 座顶级名山；放大后动态显示视野内山峰（上限 28 座）
+    // 视口智能裁剪山峰标记（匹配 HTML 端丰富密度，同时保持流畅）：
+    // 全国视角 55 座重点名山 -> 省级放大 75 座 -> 深度放大显示当地全部 90 座并自动显示山名与海拔
     if (this.data.showPeaks) {
-      const minPrio = curScale >= 9 ? 0 : (curScale >= 6.5 ? 1 : 2);
-      const maxPeaks = curScale >= 6.5 ? 28 : 20;
-      const minDegGap = curScale >= 10 ? 0.08 : (curScale >= 7 ? 0.25 : 1.5);
+      const minPrio = curScale >= 8.5 ? 0 : (curScale >= 6.0 ? 1 : 2);
+      const maxPeaks = curScale >= 8.5 ? 90 : (curScale >= 6.0 ? 75 : 55);
+      const minDegGap = curScale >= 11 ? 0.03 : (curScale >= 8.5 ? 0.07 : (curScale >= 6.0 ? 0.26 : 0.85));
       const picked = [];
       for (let i = 0; i < PEAKS_DATA.peaks.length && picked.length < maxPeaks; i++) {
         const p = PEAKS_DATA.peaks[i];
@@ -457,7 +557,7 @@ Page({
             borderRadius: 6,
             bgColor: '#06151bdd',
             padding: 3,
-            display: curScale >= 7.5 ? 'ALWAYS' : 'BYCLICK'
+            display: curScale >= 8.5 ? 'ALWAYS' : 'BYCLICK'
           }
         });
       }
@@ -707,11 +807,16 @@ Page({
       const maxD = this._weather.dates.length - 1;
       this._dayPos = this.data.dayIndex;
       if (this._dayPos >= maxD) this._dayPos = 0;
-      this.setData({ playing: true });
-      // 每 220ms 推进 0.25 天，气象热力图连续插值流动过渡（告别一天一顿！）
+      if (this._mapCtx) {
+        this._mapCtx.getRegion({
+          success: r => { if (r && r.southwest && r.northeast) this._curRegion = r; }
+        });
+      }
+      // 播放时暂隐原生 marker 气泡，改由 Canvas 2D 绘制零闪烁、平滑插值的城市温度与热力流动！
+      this.setData({ playing: true, mapMarkers: [] });
       playTimer = setInterval(() => {
-        this._dayPos += 0.25;
-        if (this._dayPos > maxD + 0.25) this._dayPos = 0;
+        this._dayPos += 0.18;
+        if (this._dayPos > maxD + 0.18) this._dayPos = 0;
         const clampedPos = Math.min(maxD, this._dayPos);
         this.updateGroundOverlay(clampedPos);
         const newIdx = Math.round(clampedPos);
@@ -725,12 +830,10 @@ Page({
             dayIndex: newIdx,
             activeDate: curDate,
             phaseText,
-            moonInfo: core.computeMoonPhase(curDate),
-            scrollDayId: `day-${Math.max(0, newIdx - 1)}`
+            moonInfo: core.computeMoonPhase(curDate)
           });
-          this.rebuildMapOverlays();
         }
-      }, 220);
+      }, 150);
     }
   },
   onSwitchTab(e) {
