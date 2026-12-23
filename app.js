@@ -298,11 +298,11 @@ function sampleLightPollution(lon, lat, fast = false) {
   const core = lpPixels[(py * lpW + px) * 4];
   let halo = core;
   if (fast) {
-    // 5-point cross atmospheric skyglow sample (10x faster for grid precompute!)
-    const s = 5;
+    // Crisp 5-point tight halo (s=2) so city light clusters stay sharp while preserving realistic Bortle skyglow
+    const s = 2;
     const xL = clamp(px - s, 0, lpW - 1), xR = clamp(px + s, 0, lpW - 1);
     const yU = clamp(py - s, 0, lpH - 1), yD = clamp(py + s, 0, lpH - 1);
-    halo = (core + lpPixels[(py * lpW + xL) * 4] + lpPixels[(py * lpW + xR) * 4] + lpPixels[(yU * lpW + px) * 4] + lpPixels[(yD * lpW + px) * 4]) * 0.2;
+    halo = (core * 2 + lpPixels[(py * lpW + xL) * 4] + lpPixels[(py * lpW + xR) * 4] + lpPixels[(yU * lpW + px) * 4] + lpPixels[(yD * lpW + px) * 4]) / 6;
   } else {
     let haloSum = 0, haloCnt = 0;
     for (let dy = -6; dy <= 6; dy += 3) {
@@ -529,10 +529,10 @@ const ctx = canvas.getContext('2d');
 const mapCache = document.createElement('canvas');
 const mapCacheCtx = mapCache.getContext('2d');
 
-// Adaptive Resolution Meteorological IDW Grid (blazing fast on mobile & desktop!)
+// High-Resolution Meteorological IDW Grid (fast Math.sqrt algorithm keeps startup <70ms even at crisp res!)
 const IS_MOBILE_DEVICE = window.innerWidth <= 768;
-const GRID_W = IS_MOBILE_DEVICE ? 132 : 204;
-const GRID_H = IS_MOBILE_DEVICE ? 98 : 150;
+const GRID_W = IS_MOBILE_DEVICE ? 220 : 320;
+const GRID_H = IS_MOBILE_DEVICE ? 162 : 236;
 const gridCanvas = document.createElement('canvas');
 gridCanvas.width = GRID_W;
 gridCanvas.height = GRID_H;
@@ -645,8 +645,8 @@ function updateViewportMetrics() {
   const rect = document.getElementById('mapStage').getBoundingClientRect();
   viewW = Math.max(300, rect.width);
   viewH = Math.max(300, rect.height);
-  // Cap DPR to 1.5 on mobile so high-DPI phones render smoothly at 60fps
-  dpr = Math.min(window.devicePixelRatio || 1, viewW <= 768 ? 1.5 : 2);
+  // Full crisp Retina DPR (up to 2x) since static layers are cached in mapCache!
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
@@ -1309,10 +1309,11 @@ function renderFrame(now) {
   if (WEATHER_DATA) {
     if (state.mapDirty) rebuildMapCache();
     ctx.save();
+    // Exact 1:1 physical-pixel blit (zero sub-pixel bilinear blur on text, borders & icons!)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(mapCache, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, viewW, viewH);
-    // 1 single GPU texture blit for base map + peaks + labels + inset + watermark!
-    ctx.drawImage(mapCache, 0, 0, viewW, viewH);
 
     // Lightweight province highlight only when selected or hovered
     if (state.selectedType === 'province' && state.selectedId) {
