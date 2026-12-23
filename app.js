@@ -1557,11 +1557,16 @@ window.addEventListener('mousemove', e => {
     tooltipEl.classList.remove('visible');
     return;
   }
-  if (sx < 0 || sy < 0 || sx > rect.width || sy > rect.height) {
+
+  // Only show map hover tooltip when cursor is directly on the map canvas itself
+  // (never when hovering over the right drawer, backdrop, top bar, layer controls, or timeline!)
+  const overlayOpen = drawerBackdrop.classList.contains('visible');
+  if (e.target !== canvas || overlayOpen || sx < 0 || sy < 0 || sx > rect.width || sy > rect.height) {
     state.hoveredPeak = null; state.hoveredStation = null; state.hoveredProvince = null;
     tooltipEl.classList.remove('visible');
     return;
   }
+
   const pk = hitTestPeak(sx, sy, 13);
   const st = pk ? null : hitTestStation(sx, sy, 13);
   const [ax, ay] = screenToAlbers(sx, sy);
@@ -1577,7 +1582,17 @@ window.addEventListener('mousemove', e => {
   }
 });
 
+canvas.addEventListener('mouseleave', () => {
+  state.hoveredPeak = null;
+  state.hoveredStation = null;
+  state.hoveredProvince = null;
+  tooltipEl.classList.remove('visible');
+});
+
 function handleMapClick(sx, sy, isTouch = false) {
+  // Dismiss hover tooltip immediately on click so attention moves cleanly to the detail panel
+  tooltipEl.classList.remove('visible');
+  state.hoveredPeak = null; state.hoveredStation = null; state.hoveredProvince = null;
   const rad = isTouch ? 24 : 14;
   const pk = hitTestPeak(sx, sy, rad);
   if (pk) { selectPeak(pk, true); return; }
@@ -2486,8 +2501,12 @@ function hideMobilePeek() { document.getElementById('mobilePeek')?.classList.rem
 function setSidePanelOpen(open) {
   sidePanel.classList.toggle('collapsed', !open);
   panelToggleBtn.classList.toggle('active', open);
-  drawerBackdrop.classList.toggle('visible', open && isOverlayDrawer());
-  if (open) hideMobilePeek();
+  const showBackdrop = open && isOverlayDrawer();
+  drawerBackdrop.classList.toggle('visible', showBackdrop);
+  if (open) {
+    hideMobilePeek();
+    tooltipEl.classList.remove('visible');
+  }
   if (!isOverlayDrawer()) setTimeout(updateViewportMetrics, 260);
 }
 function setLayerPopover(open) {
