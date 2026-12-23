@@ -1,20 +1,6 @@
 <view class="page-root">
-  <!-- 默认底图：与 GitHub 网页版 100% 同源的原生 Canvas 2D 高精平滑气象场 + 实时雨雪粒子 + 80x 丝滑双指缩放 -->
-  <canvas
-    wx:if="{{!useSatelliteMap}}"
-    type="2d"
-    id="mapCanvas"
-    class="base-map"
-    disable-scroll="true"
-    bindtouchstart="onCanvasTouchStart"
-    bindtouchmove="onCanvasTouchMove"
-    bindtouchend="onCanvasTouchEnd"
-    bindtouchcancel="onCanvasTouchEnd"
-  />
-
-  <!-- 可选实景卫星地图（点击顶部「🛰️卫星」随时切换查看真实山地地形） -->
+  <!-- 底层：真实腾讯地图（矢量道路河流 / 一键切卫星地形），贴合平滑渐变气象热力图层，零圆点卡顿！ -->
   <map
-    wx:if="{{useSatelliteMap}}"
     id="chinaMap"
     class="base-map"
     latitude="{{mapLat}}"
@@ -26,12 +12,16 @@
     enable-scroll="{{true}}"
     enable-rotate="{{false}}"
     enable-overlooking="{{false}}"
-    enable-satellite="{{true}}"
+    enable-satellite="{{isSatellite}}"
     show-location="{{false}}"
     markers="{{mapMarkers}}"
     bindtap="onMapTap"
     bindmarkertap="onMarkerTap"
+    bindregionchange="onRegionChange"
   />
+
+  <!-- 顶层透明雨雪粒子动效层（pointer-events: none 完全透传所有双指缩放/拖拽/点击给真实地图） -->
+  <canvas type="2d" id="fxCanvas" class="fx-canvas" />
 
   <!-- 顶部胶囊安全区自适配导航栏（严格单行防折行） -->
   <view class="top-header" style="padding-top: {{statusBarHeight}}px;">
@@ -44,7 +34,7 @@
         </view>
       </view>
       <view class="top-btns">
-        <view class="mini-btn {{useSatelliteMap ? 'accent' : ''}}" bindtap="onToggleSatellite">{{useSatelliteMap ? '🗺️气象场' : '🛰️卫星'}}</view>
+        <view class="mini-btn {{isSatellite ? 'accent' : ''}}" bindtap="onToggleSatellite">{{isSatellite ? '🗺️矢量' : '🛰️卫星'}}</view>
       </view>
     </view>
 
@@ -71,7 +61,7 @@
   </view>
 
   <!-- 左下角气象色阶图例（与 GitHub 网页版同款） -->
-  <view wx:if="{{!useSatelliteMap}}" class="legend-mini">
+  <view class="legend-mini">
     <view class="lg-head">
       <text class="lg-title">{{legend.title}}</text>
       <text class="lg-unit">{{legend.unit}}</text>

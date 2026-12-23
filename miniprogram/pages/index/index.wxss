@@ -11,6 +11,16 @@
   height: 100vh;
 }
 
+.fx-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 6;
+  pointer-events: none;
+}
+
 .top-header {
   position: fixed;
   top: 0; left: 0; right: 0;
