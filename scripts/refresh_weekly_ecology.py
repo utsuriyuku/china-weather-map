@@ -4,11 +4,13 @@
 数据源：Wikimedia Commons (EXIF/GPS 实景图) + zh.wikipedia (中文百科) + iNaturalist (研究级野生动植物与实地实拍)
 """
 import concurrent.futures
+import html as html_lib
 import json
 import math
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone, timedelta
@@ -149,6 +151,129 @@ def verify_authenticity(meta_text, source, has_exif_camera=False, observed_at=""
         return {"status": "review", "badge": "🟡 实景待核", "score": score, "reasons": reasons}
     return {"status": "rejected", "badge": "🚫 过滤", "score": score, "reasons": reasons}
 
+BLOCKED_IMG_DOMAINS = (
+    "699pic.com", "vcg.com", "nipic.com", "58pic.com", "ibaotu.com", "veer.com",
+    "redocn.com", "huitu.com", "ooopic.com", "tukuppt.com", "sucai", "photophoto",
+    "shutterstock.com", "dreamstime.com", "gettyimages", "istockphoto", "alamy.com",
+    "pngall.com", "clipart", "logo800", "csdn.net", "taobao.com", "tmall.com",
+    "jd.com", "1688.com", "pinduoduo.com", "freepik.com", "huaban.com", "duitang.com",
+)
+
+def classify_web_source(purl):
+    host = urllib.parse.urlparse(purl or "").netloc.lower()
+    if "xiaohongshu.com" in host or "xhscdn" in host:
+        return "📕 小红书"
+    if "douyin.com" in host or "iesdouyin" in host:
+        return "🎵 抖音"
+    if "weibo.com" in host or "weibo.cn" in host:
+        return "🔥 微博实拍"
+    if "sina.com" in host or "sina.cn" in host:
+        return "📰 新浪实拍"
+    if "zhihu.com" in host:
+        return "📘 知乎游记"
+    if "mafengwo.cn" in host:
+        return "🐝 马蜂窝"
+    if "ctrip.com" in host or "trip.com" in host or "qunar.com" in host or "ly.com" in host:
+        return "🧳 游记实拍"
+    if "smzdm.com" in host:
+        return "📝 值得买游记"
+    if "baike.baidu.com" in host or "baike.so.com" in host:
+        return "📖 百科图库"
+    if ".gov.cn" in host:
+        return "🏛️ 景区官方"
+    if any(k in host for k in ("ifeng.com", "qq.com", "163.com", "sohu.com", "thepaper.cn", "xinhuanet.com", "people.com.cn", "chinanews", "hunantoday")):
+        return "📰 媒体实拍"
+    return "🌐 公开实拍"
+
+def fetch_web_social_photos(short_kw, prov):
+    """检索小红书/抖音/知乎/游记等公开实景实拍，严格要求标题匹配山名、拦截版权水印图库与AI生成"""
+    photos = []
+    seen = set()
+    filtered_ai = 0
+    kw_core = re.sub(r"(主峰|风景区|景区|国家公园)", "", short_kw).strip()
+    if len(kw_core) < 2:
+        kw_core = short_kw
+
+    queries = [
+        f"site:xiaohongshu.com {kw_core}",
+        f"{kw_core} 风景",
+        f"{kw_core} 云海 实拍",
+    ]
+    for q in queries:
+        if len(photos) >= 2:
+            break
+        try:
+            u = "https://cn.bing.com/images/async?q=" + urllib.parse.quote(q) + "&first=1&count=15&mmasync=1"
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                body = r.read().decode("utf-8", "ignore")
+            matches = re.findall(r'm="(\{.*?\})"', html_lib.unescape(body))
+            for raw in matches:
+                try:
+                    d = json.loads(raw)
+                except Exception:
+                    continue
+                purl = d.get("purl") or ""
+                turl = d.get("turl") or ""
+                title = (d.get("t") or "").strip()
+                if not purl or not turl or not turl.startswith("https://"):
+                    continue
+                host = urllib.parse.urlparse(purl).netloc.lower()
+                if any(bad in host for bad in BLOCKED_IMG_DOMAINS):
+                    continue
+                if any(badw in title for badw in ("素材", "下载", "模板", "矢量", "图标", "海报", "PSD", "PNG")):
+                    continue
+                if kw_core not in title:
+                    continue
+                if turl in seen:
+                    continue
+                if AI_SUSPECT_RE.search(title):
+                    filtered_ai += 1
+                    continue
+                seen.add(turl)
+                src_label = classify_web_source(purl)
+                is_social = any(k in src_label for k in ("小红书", "抖音", "微博", "知乎", "马蜂窝", "游记"))
+                photos.append({
+                    "title": title[:26],
+                    "img": turl,
+                    "url": purl,
+                    "observedAt": "近期公开收录",
+                    "camera": "",
+                    "source": src_label,
+                    "kind": "scenic",
+                    "auth": {
+                        "status": "verified" if is_social else "review",
+                        "badge": src_label,
+                        "score": 86 if is_social else 78,
+                    },
+                })
+                if len(photos) >= 2:
+                    break
+        except Exception:
+            pass
+    return photos[:2], filtered_ai
+
+def fetch_wiki_scenic_photo(short_kw):
+    """补充中文维基百科词条头图（实景山体主图）"""
+    try:
+        u = "https://zh.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(short_kw)
+        d = http_json(u, timeout=10, retries=1)
+        thumb = (d.get("thumbnail") or {}).get("source")
+        if thumb and re.search(r"\.(jpg|jpeg|png|webp)", thumb, re.I) and "map" not in thumb.lower() and "locator" not in thumb.lower():
+            return [{
+                "title": (d.get("title") or short_kw)[:24],
+                "img": thumb,
+                "url": ((d.get("content_urls") or {}).get("desktop") or {}).get("page") or thumb,
+                "observedAt": "百科实景",
+                "camera": "",
+                "source": "📖 维基实景",
+                "kind": "scenic",
+                "auth": {"status": "verified", "badge": "📖 维基实景", "score": 88},
+            }]
+    except Exception:
+        pass
+    return []
+
 def fetch_wikimedia_geophotos(lon, lat, short_kw=""):
     """按经纬度半径 15km 拉取 Wikimedia Commons 真实地理实拍图并解析 EXIF，若 GPS 图不足则按山名补充"""
     photos = []
@@ -185,7 +310,8 @@ def fetch_wikimedia_geophotos(lon, lat, short_kw=""):
                 "url": ii.get("descriptionurl") or thumb,
                 "observedAt": date_orig or "历史实景",
                 "camera": camera[:24],
-                "source": "Wikimedia实景",
+                "source": "📷 Wikimedia实景",
+                "kind": "scenic",
                 "auth": auth,
             })
 
@@ -258,7 +384,8 @@ def fetch_inat_weekly(lon, lat):
                 "url": obs.get("uri") or f"https://www.inaturalist.org/observations/{obs.get('id')}",
                 "observedAt": obs_date or "近期实拍",
                 "camera": "",
-                "source": "iNaturalist研究级",
+                "source": "🦋 iNaturalist野外观测",
+                "kind": "wildlife",
                 "auth": auth,
             })
     except Exception:
@@ -266,30 +393,44 @@ def fetch_inat_weekly(lon, lat):
     return species, photos[:3], filtered_ai
 
 def fetch_one_region(args):
-    full_name, short_kw, prov, lon, lat, now_str = args
-    wm_photos, wm_rej = fetch_wikimedia_geophotos(lon, lat, short_kw)
-    time.sleep(0.35)
-    species, in_photos, in_rej = fetch_inat_weekly(lon, lat)
-    time.sleep(0.35)
-    merged_photos = (wm_photos + in_photos)[:3]
+    full_name, short_kw, prov, lon, lat, now_str, prev_spot = args
+    web_photos, web_rej = fetch_web_social_photos(short_kw, prov)
+
+    # 复用已有 Wikimedia EXIF 与 iNaturalist 缓存以加速增量升级，或在常规周更时全量拉取
+    if prev_spot and prev_spot.get("species"):
+        prev_wm = [p for p in (prev_spot.get("scenicPhotos") or prev_spot.get("photos") or []) if "Wikimedia" in (p.get("source") or "")]
+        prev_in = [p for p in (prev_spot.get("wildlifePhotos") or prev_spot.get("photos") or []) if "iNaturalist" in (p.get("source") or "")]
+        wm_photos, wm_rej = (prev_wm, 0) if prev_wm else fetch_wikimedia_geophotos(lon, lat, short_kw)
+        species, in_photos, in_rej = (prev_spot.get("species", []), prev_in, 0) if prev_in else fetch_inat_weekly(lon, lat)
+    else:
+        wm_photos, wm_rej = fetch_wikimedia_geophotos(lon, lat, short_kw)
+        time.sleep(0.3)
+        species, in_photos, in_rej = fetch_inat_weekly(lon, lat)
+        time.sleep(0.3)
+
+    # 严格区分「景区实景实拍」与「iNaturalist 动植物野外观测」
+    wiki_scenic = fetch_wiki_scenic_photo(short_kw) if len(web_photos) + len(wm_photos) < 2 else []
+    scenic_photos = (web_photos + wm_photos + wiki_scenic)[:3]
+    wildlife_photos = in_photos[:2]
     spot = {
         "province": prov,
         "lon": lon,
         "lat": lat,
         "updatedAt": now_str,
-        "photos": merged_photos,
+        "scenicPhotos": scenic_photos,
+        "wildlifePhotos": wildlife_photos,
         "species": species[:8],
     }
-    return full_name, prov, lon, lat, spot, wm_rej + in_rej
+    return full_name, prov, lon, lat, spot, web_rej + wm_rej + in_rej
 
 
 def main():
     import sys
-    backfill = "--backfill" in sys.argv
+    reuse_existing = "--fast-upgrade" in sys.argv
     cst = timezone(timedelta(hours=8))
     now_str = datetime.now(cst).strftime("%Y-%m-%d %H:%M CST")
     existing_spots = {}
-    if backfill and os.path.exists(OUT_PATH):
+    if reuse_existing and os.path.exists(OUT_PATH):
         try:
             existing_spots = json.load(open(OUT_PATH, "r", encoding="utf-8")).get("spots", {})
         except Exception:
@@ -298,40 +439,32 @@ def main():
     spots = {}
     highlights_by_prov = {}
     extra_highlights = []
-    total_photos = 0
+    total_scenic = 0
+    total_wildlife = 0
     total_species = 0
     total_filtered = 0
 
-    to_fetch = []
-    for fn, sk, pr, lo, la in REGIONS:
-        ex_sp = existing_spots.get(fn)
-        if backfill and ex_sp and len(ex_sp.get("photos") or []) >= 2 and len(ex_sp.get("species") or []) >= 3:
-            spots[fn] = ex_sp
-        else:
-            to_fetch.append((fn, sk, pr, lo, la, now_str))
-
-    print(f"Weekly refresh: fetching {len(to_fetch)}/{len(REGIONS)} regions (backfill={backfill})...")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+    to_fetch = [(fn, sk, pr, lo, la, now_str, existing_spots.get(fn) if reuse_existing else None) for (fn, sk, pr, lo, la) in REGIONS]
+    print(f"Weekly multi-source refresh: {len(to_fetch)} regions (fast_upgrade={reuse_existing})...")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
         for i, res in enumerate(ex.map(fetch_one_region, to_fetch), 1):
             full_name, prov, lon, lat, spot, filt = res
-            prev = existing_spots.get(full_name)
-            if prev and not spot["photos"] and prev.get("photos"):
-                spot["photos"] = prev["photos"]
-            if prev and not spot["species"] and prev.get("species"):
-                spot["species"] = prev["species"]
             spots[full_name] = spot
             total_filtered += filt
-            if i % 8 == 0 or i == len(to_fetch):
-                print(f"  Fetched {i}/{len(to_fetch)}...")
+            if i % 10 == 0 or i == len(to_fetch):
+                print(f"  Progress: {i}/{len(to_fetch)}...")
 
     for fn, _, pr, lo, la in REGIONS:
         sp = spots.get(fn)
         if not sp:
             continue
-        total_photos += len(sp["photos"])
-        total_species += len(sp["species"])
-        if sp["photos"]:
-            top = sp["photos"][0]
+        sc_list = sp.get("scenicPhotos") or []
+        wl_list = sp.get("wildlifePhotos") or []
+        total_scenic += len(sc_list)
+        total_wildlife += len(wl_list)
+        total_species += len(sp.get("species") or [])
+        if sc_list:
+            top = sc_list[0]
             item = {"peakName": fn, "province": pr, "lon": lo, "lat": la, **top}
             if pr not in highlights_by_prov:
                 highlights_by_prov[pr] = item
@@ -342,10 +475,13 @@ def main():
     out = {
         "updatedAt": now_str,
         "cadence": "weekly",
+        "sourcesChecked": ["小红书/抖音/公开实拍检索", "Wikimedia EXIF实景", "iNaturalist野外观测"],
         "stats": {
             "regions": len(REGIONS),
             "provincesCovered": len(set(r[2] for r in REGIONS)),
-            "verifiedPhotos": total_photos,
+            "scenicPhotos": total_scenic,
+            "wildlifePhotos": total_wildlife,
+            "verifiedPhotos": total_scenic + total_wildlife,
             "speciesRecords": total_species,
             "filteredAiOrLowTrust": total_filtered,
         },
@@ -354,7 +490,7 @@ def main():
     }
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"Saved {OUT_PATH} ({os.path.getsize(OUT_PATH)/1024:.1f} KB) | regions={len(REGIONS)}, provs={out['stats']['provincesCovered']}, photos={total_photos}, species={total_species}, filtered={total_filtered}")
+    print(f"Saved {OUT_PATH} ({os.path.getsize(OUT_PATH)/1024:.1f} KB) | regions={len(REGIONS)}, provs={out['stats']['provincesCovered']}, scenic={total_scenic}, wildlife={total_wildlife}, species={total_species}, filtered={total_filtered}")
 
 if __name__ == "__main__":
     main()

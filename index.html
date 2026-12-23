@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>中国高精度气象 · 观星 · 登山交互地图</title>
-<link rel="stylesheet" href="./styles.css?v=20261223b">
+<link rel="stylesheet" href="./styles.css?v=20261223c">
 </head>
 <body>
 <div class="loading-mask" id="loadingMask">
@@ -40,6 +40,7 @@
 
       <div class="header-actions">
         <button class="hdr-btn accent" id="topRefreshBtn" title="联网拉取最新前1周实况与后2周预报数据">🔄<span class="hdr-label-full"> 实时更新</span></button>
+        <button class="hdr-btn" id="rankToggleBtn" title="查看全国气象冷暖/雨雪/观星榜单与4500座山峰目录">🏆<span class="hdr-label-full"> 榜单</span></button>
         <button class="hdr-btn" id="layerToggleBtn" title="图层与显示设置">⚙️<span class="hdr-label-full"> 图层</span></button>
         <button class="hdr-btn" id="panelToggleBtn" title="展开/收起详情与趋势面板">📊 详情</button>
       </div>
@@ -138,47 +139,64 @@
   <aside class="side-panel" id="sidePanel">
     <div class="sheet-handle" id="sheetHandle"></div>
     <div class="side-scroll" id="sideScroll">
-      <div class="inspector-head">
-        <div style="min-width:0;">
-          <div class="region-title" id="regionTitle">🗺️ 全国综合概览</div>
-          <div class="region-meta" id="regionMeta">点击地图任意山峰、城市或空白处查看精细实况</div>
-          <div class="meta-badges" id="metaBadges"></div>
+      <!-- Dedicated Top-Level Rankings & 4,500 Peaks Directory View -->
+      <div id="rankingsView" style="display:none;">
+        <div class="inspector-head">
+          <div style="min-width:0;">
+            <div class="region-title">🏆 全国气象榜单 & 山峰库</div>
+            <div class="region-meta" id="rankDateMeta">冷暖极值 · 强雨雪 · 暗夜观星 · 全国 4,500 座山峰目录</div>
+          </div>
+          <div class="inspector-head-actions">
+            <button class="pill-action" id="backToDetailBtn">← 返回详情</button>
+            <button class="drawer-close-btn" id="rankCloseBtn" title="收起面板">✕</button>
+          </div>
         </div>
-        <div class="inspector-head-actions">
-          <button class="pill-action" id="resetNationBtn" style="display:none;">返回全国</button>
-          <button class="drawer-close-btn" id="drawerCloseBtn" title="收起面板">✕</button>
-        </div>
+        <div id="rankingsBody"></div>
       </div>
 
-      <!-- Unified Live Search: Cities + 4,500 Mountains + Any Chinese Village -->
-      <div class="search-wrap" id="searchWrap">
-        <div class="search-box">
-          <input class="search-input" id="globalSearch" autocomplete="off" placeholder="搜城市、冷门村庄或山峰 (如: 莽山、雪峰山、北极村、天堂顶)..." />
+      <!-- Location / National Detail Inspector View -->
+      <div id="detailView">
+        <div class="inspector-head">
+          <div style="min-width:0;">
+            <div class="region-title" id="regionTitle">🗺️ 全国综合概览</div>
+            <div class="region-meta" id="regionMeta">点击地图任意山峰、城市或空白处查看精细实况</div>
+            <div class="meta-badges" id="metaBadges"></div>
+          </div>
+          <div class="inspector-head-actions">
+            <button class="pill-action" id="resetNationBtn" style="display:none;">返回全国</button>
+            <button class="drawer-close-btn" id="drawerCloseBtn" title="收起面板">✕</button>
+          </div>
         </div>
-        <div class="search-results" id="searchResults"></div>
-      </div>
 
-      <!-- Mountain Summit vs Base Elevation Temperature Calculator Card -->
-      <div class="mountain-card" id="mountainCard"></div>
+        <!-- Unified Live Search: Cities + 4,500 Mountains + Any Chinese Village -->
+        <div class="search-wrap" id="searchWrap">
+          <div class="search-box">
+            <input class="search-input" id="globalSearch" autocomplete="off" placeholder="搜城市、冷门村庄或山峰 (如: 莽山、雪峰山、北极村、天堂顶)..." />
+          </div>
+          <div class="search-results" id="searchResults"></div>
+        </div>
 
-      <!-- Daily 4 KPI Cards -->
-      <div class="kpi-grid" id="kpiGrid"></div>
+        <!-- Mountain Summit vs Base Elevation Temperature Calculator Card -->
+        <div class="mountain-card" id="mountainCard"></div>
 
-      <!-- 5 Rich Inspector Tabs -->
-      <div class="main-tab-row" id="mainTabs">
-        <button class="main-tab-btn active" data-tab="trend">22天趋势</button>
-        <button class="main-tab-btn" data-tab="hourly">逐小时</button>
-        <button class="main-tab-btn" data-tab="astro">观星月相</button>
-        <button class="main-tab-btn" data-tab="eco">🌿 生态</button>
-        <button class="main-tab-btn" data-tab="peaks">🏔️ 榜单</button>
-      </div>
+        <!-- Daily 4 KPI Cards -->
+        <div class="kpi-grid" id="kpiGrid"></div>
 
-      <!-- Active Tab Body -->
-      <div id="tabBody"></div>
+        <!-- 4 Focused Location-Specific Inspector Tabs -->
+        <div class="main-tab-row" id="mainTabs">
+          <button class="main-tab-btn active" data-tab="trend">22天趋势</button>
+          <button class="main-tab-btn" data-tab="hourly">逐小时</button>
+          <button class="main-tab-btn" data-tab="astro">观星月相</button>
+          <button class="main-tab-btn" data-tab="eco">🌿 生态</button>
+        </div>
 
-      <div class="source-note">
-        <span id="sourceLabel">气象: Open-Meteo · 光害: NASA VIIRS · 山峰: OSM · 物种: iNaturalist</span>
-        <button class="refresh-btn" id="liveRefreshBtn" title="联网刷新最新22天气象数据">🔄 实时更新</button>
+        <!-- Active Tab Body -->
+        <div id="tabBody"></div>
+
+        <div class="source-note">
+          <span id="sourceLabel">气象: Open-Meteo · 光害: NASA VIIRS · 山峰: OSM · 物种: iNaturalist</span>
+          <button class="refresh-btn" id="liveRefreshBtn" title="联网刷新最新22天气象数据">🔄 实时更新</button>
+        </div>
       </div>
     </div>
   </aside>
@@ -187,7 +205,7 @@
 <!-- Desktop Hover Tooltip -->
 <div class="tooltip" id="tooltip"></div>
 
-<script src="./shared/core.js?v=20261223b"></script>
-<script src="./app.js?v=20261223b"></script>
+<script src="./shared/core.js?v=20261223c"></script>
+<script src="./app.js?v=20261223c"></script>
 </body>
 </html>

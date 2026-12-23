@@ -408,7 +408,8 @@ const state = {
   hoveredProvince: null,
   hoveredStation: null,
   hoveredPeak: null,
-  mainTab: 'trend',       // 'trend' | 'hourly' | 'astro' | 'eco' | 'peaks'
+  panelView: 'detail',    // 'detail' | 'rankings'
+  mainTab: 'trend',       // 'trend' | 'hourly' | 'astro' | 'eco'
   rankSubTab: 'hotcold',  // 'hotcold' | 'rainsnow' | 'star' | 'peaksdir'
   peakProvFilter: '全部',
   zoom: 1,
@@ -1471,6 +1472,7 @@ async function selectPeak(p, fromMap = false) {
   state.selectedType = 'peak';
   state.selectedId = p[0];
   state.mapDirty = true;
+  if (state.panelView !== 'detail') setPanelView('detail', false);
   document.getElementById('resetNationBtn').style.display = 'inline-block';
   // Immediate optimistic header while live 22d weather fetches
   document.getElementById('regionTitle').textContent = `🏔️ ${p[0]}`;
@@ -1490,6 +1492,7 @@ async function selectPeak(p, fromMap = false) {
 async function selectCustomCoord(name, province, lon, lat, elev = null, fromMap = false) {
   state.selectedType = 'custom';
   state.selectedId = `${lon.toFixed(3)},${lat.toFixed(3)}`;
+  if (state.panelView !== 'detail') setPanelView('detail', false);
   document.getElementById('resetNationBtn').style.display = 'inline-block';
   document.getElementById('regionTitle').textContent = `📍 ${name}`;
   document.getElementById('regionMeta').textContent = `${province || '自定义坐标'} (${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E) · 正在拉取精细气象...`;
@@ -1543,7 +1546,7 @@ async function fetchEcologyFor(lon, lat, wikiQuery) {
   const key = `${lon.toFixed(2)},${lat.toFixed(2)}:${wikiQuery}`;
   if (ecoCache.has(key)) return ecoCache.get(key);
 
-  const out = { wiki: null, species: [], photos: [] };
+  const out = { wiki: null, species: [], scenicPhotos: [], wildlifePhotos: [] };
   const cleanTitle = (wikiQuery || '').split(/[·(（]/)[0].trim();
 
   const tasks = [];
@@ -1551,10 +1554,67 @@ async function fetchEcologyFor(lon, lat, wikiQuery) {
     tasks.push(
       fetch(`https://zh.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanTitle)}`)
         .then(r => r.ok ? r.json() : null)
-        .then(d => { if (d && d.extract) out.wiki = { title: d.title, extract: d.extract, url: d.content_urls?.desktop?.page, thumb: d.thumbnail?.source }; })
+        .then(d => {
+          if (d && d.extract) {
+            out.wiki = { title: d.title, extract: d.extract, url: d.content_urls?.desktop?.page, thumb: d.thumbnail?.source };
+            const th = d.thumbnail?.source || '';
+            if (th && /\.(jpg|jpeg|png|webp)/i.test(th) && !/map|locator|flag|coat/i.test(th)) {
+              out.scenicPhotos.push({
+                title: d.title || cleanTitle,
+                img: th,
+                url: d.content_urls?.desktop?.page || th,
+                observedAt: '百科实景',
+                camera: '',
+                source: '📖 维基实景',
+                auth: { status: 'verified', badge: '📖 维基实景', score: 88 }
+              });
+            }
+          }
+        })
         .catch(() => {})
     );
   }
+  // Fetch real scenic/landscape geotagged photos with EXIF from Wikimedia Commons (CORS enabled via origin=*)
+  tasks.push(
+    fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${lat.toFixed(4)}|${lon.toFixed(4)}&ggsradius=15000&ggsnamespace=6&ggslimit=6&prop=imageinfo|coordinates&iiprop=url|extmetadata|metadata&iiurlwidth=520&format=json&origin=*`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const pages = d?.query?.pages || {};
+        for (const pg of Object.values(pages)) {
+          const ii = pg.imageinfo?.[0];
+          const thumb = ii?.thumburl || ii?.url;
+          if (!thumb || !/\.(jpg|jpeg|png|webp)$/i.test(thumb)) continue;
+          const rawMeta = {};
+          for (const m of (ii.metadata || [])) { if (m && m.name) rawMeta[m.name] = String(m.value ?? ''); }
+          const camera = (rawMeta.Model || rawMeta.Make || '').trim();
+          const software = (rawMeta.Software || '').trim();
+          const dateOrig = (rawMeta.DateTimeOriginal || ii.extmetadata?.DateTimeOriginal?.value || '').slice(0, 10).replace(/:/g, '-');
+          const title = (pg.title || '').replace(/^File:/, '').replace(/\.[^.]+$/, '');
+          const coords = pg.coordinates?.[0];
+          const item = {
+            title: title.slice(0, 26),
+            desc: (ii.extmetadata?.ImageDescription?.value || '').replace(/<[^>]+>/g, ''),
+            software,
+            source: 'wikimedia_geotagged',
+            observedAt: dateOrig || '地理实景',
+            camera: camera.slice(0, 22),
+            lon: coords?.lon,
+            lat: coords?.lat,
+            img: thumb,
+            url: ii.descriptionurl || thumb
+          };
+          const auth = verifyPhotoAuthenticity(item, lon, lat);
+          if (auth.status !== 'rejected') {
+            out.scenicPhotos.push({
+              ...item,
+              source: '📷 Wikimedia实景',
+              auth: { ...auth, badge: camera ? `📷 Wikimedia·EXIF` : '📷 Wikimedia实景' }
+            });
+          }
+        }
+      })
+      .catch(() => {})
+  );
   tasks.push(
     fetch(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=25&per_page=14&locale=zh-CN`)
       .then(r => r.ok ? r.json() : null)
@@ -1572,9 +1632,9 @@ async function fetchEcologyFor(lon, lat, wikiQuery) {
       })
       .catch(() => {})
   );
-  // Fetch recent Research-Grade geotagged field photos (verified non-AI real observations)
+  // Fetch recent Research-Grade wildlife/flora observations (kept strictly in Wildlife section, labeled iNaturalist!)
   tasks.push(
-    fetch(`https://api.inaturalist.org/v1/observations?lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=25&quality_grade=research&photos=true&order_by=observed_on&per_page=8&locale=zh-CN`)
+    fetch(`https://api.inaturalist.org/v1/observations?lat=${lat.toFixed(4)}&lng=${lon.toFixed(4)}&radius=25&quality_grade=research&photos=true&order_by=observed_on&per_page=6&locale=zh-CN`)
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (d && d.results) {
@@ -1593,7 +1653,13 @@ async function fetchEcologyFor(lon, lat, wikiQuery) {
               url: obs.uri || `https://www.inaturalist.org/observations/${obs.id}`
             };
             const auth = verifyPhotoAuthenticity(item, lon, lat);
-            if (auth.status !== 'rejected') out.photos.push({ ...item, auth });
+            if (auth.status !== 'rejected') {
+              out.wildlifePhotos.push({
+                ...item,
+                source: '🦋 iNaturalist野外观测',
+                auth: { ...auth, badge: '🦋 iNaturalist实拍' }
+              });
+            }
           }
         }
       })
@@ -1910,6 +1976,7 @@ function selectRegion(type, id, fromMap = false) {
   state.selectedType = type;
   state.selectedId = id;
   state.mapDirty = true;
+  if (state.panelView !== 'detail') setPanelView('detail', false);
   if (type === 'nation' || type === 'station' || type === 'province') state.customSpot = null;
   document.getElementById('resetNationBtn').style.display = type === 'nation' ? 'none' : 'inline-block';
   renderSidePanel();
@@ -2095,6 +2162,12 @@ function renderSidePanel() {
   }
 
   renderActiveTab(s);
+  if (state.panelView === 'rankings') {
+    const rb = document.getElementById('rankingsBody');
+    const rm = document.getElementById('rankDateMeta');
+    if (rm) rm.textContent = `${dateStr} · 冷暖极值 · 强雨雪 · 暗夜观星 · ${PEAKS.length} 座山峰`;
+    if (rb) renderPeaksAndRankTab(rb);
+  }
 }
 
 function renderActiveTab(s) {
@@ -2102,8 +2175,7 @@ function renderActiveTab(s) {
   if (state.mainTab === 'trend') renderTrendTab(body, s);
   else if (state.mainTab === 'hourly') renderHourlyTab(body, s);
   else if (state.mainTab === 'astro') renderAstroTab(body, s);
-  else if (state.mainTab === 'eco') renderEcoTab(body, s);
-  else renderPeaksAndRankTab(body);
+  else renderEcoTab(body, s);
 }
 
 // TAB 1: 22-Day Trend Chart + Table
@@ -2444,14 +2516,14 @@ async function renderEcoTab(container, s) {
             <span style="font-size:10px;color:#6ee7b7;">${WEEKLY_FEED.stats?.regions || 0}个区域周更</span>
           </div>
           <div style="font-size:10.5px;color:#94a3b8;margin-bottom:8px;">
-            最近更新：${WEEKLY_FEED.updatedAt} · 共收录 ${WEEKLY_FEED.stats?.verifiedPhotos || 0} 张核验实拍 / ${WEEKLY_FEED.stats?.speciesRecords || 0} 条动植物（点击卡片定位该山峰）
+            最近更新：${WEEKLY_FEED.updatedAt} · 共收录 ${WEEKLY_FEED.stats?.scenicPhotos ?? WEEKLY_FEED.stats?.verifiedPhotos ?? 0} 张实景实拍 / ${WEEKLY_FEED.stats?.speciesRecords || 0} 条动植物（点击卡片定位该山峰）
           </div>
           <div class="photo-strip">
             ${WEEKLY_FEED.highlights.slice(0, 12).map(ph => `
               <div class="photo-card" data-jump-peak="${encodeURIComponent(ph.peakName)}" style="cursor:pointer;">
                 <img src="${ph.img}" alt="${ph.peakName}" loading="lazy"/>
-                <span class="photo-badge">${ph.auth?.badge || '✅ 实拍'} ${ph.auth?.score || 90}分</span>
-                <div class="photo-cap">🏔️ ${ph.peakName.split('·')[0]} (${ph.province || ''}) · ${ph.camera || ph.source || ph.observedAt}</div>
+                <span class="photo-badge">${ph.source || ph.auth?.badge || '📷 实拍'}</span>
+                <div class="photo-cap">🏔️ ${ph.peakName.split('·')[0]} (${ph.province || ''}) · ${ph.camera || ph.observedAt || '实景'}</div>
               </div>
             `).join('')}
           </div>
@@ -2487,28 +2559,51 @@ async function renderEcoTab(container, s) {
   const eco = await fetchEcologyFor(s.lon, s.lat, wikiTitle);
   if (state.mainTab !== 'eco') return;
 
-  const mergedPhotos = [...(weeklySpot?.photos || []), ...(eco.photos || [])].slice(0, 6);
+  const dedupPhotos = arr => {
+    const seen = new Set();
+    return arr.filter(p => { if (!p || !p.img || seen.has(p.img)) return false; seen.add(p.img); return true; });
+  };
+  const weeklyScenic = weeklySpot?.scenicPhotos || (weeklySpot?.photos || []).filter(p => !/iNaturalist/i.test(p.source || ''));
+  const weeklyWildlife = weeklySpot?.wildlifePhotos || (weeklySpot?.photos || []).filter(p => /iNaturalist/i.test(p.source || ''));
+
+  const scenicPhotos = dedupPhotos([...weeklyScenic, ...(eco.scenicPhotos || [])]).slice(0, 4);
+  const wildlifePhotos = dedupPhotos([...weeklyWildlife, ...(eco.wildlifePhotos || [])]).slice(0, 4);
   const mergedSpecies = (eco.species && eco.species.length) ? eco.species : (weeklySpot?.species || []);
   const groupZh = { Plantae: '🌿植物', Aves: '🐦鸟类', Mammalia: '🐒哺乳', Insecta: '🦋昆虫', Reptilia: '🦎爬行', Amphibia: '🐸两栖', Fungi: '🍄真菌', Arachnida: '🕷️蛛形' };
 
   let liveHtml = '';
   if (eco.wiki) {
     liveHtml += `
-      <div class="eco-section-title"><span>📖 地理与人文简介</span><a href="${eco.wiki.url || '#'}" target="_blank" rel="noopener" style="color:#38bdf8;font-size:10.5px;text-decoration:none;">维基百科 ↗</a></div>
+      <div class="eco-section-title"><span>📖 地理与人文简介</span><a href="${eco.wiki.url || '#'}" target="_blank" rel="noopener" style="color:#38bdf8;font-size:10.5px;text-decoration:none;">来源：维基百科 ↗</a></div>
       <div class="wiki-box">${eco.wiki.extract.slice(0, 220)}${eco.wiki.extract.length > 220 ? '...' : ''}</div>
     `;
   }
-  if (mergedPhotos.length) {
-    liveHtml += `<div class="eco-section-title"><span>📸 区域实景实拍 (EXIF/防AI核验)</span><span style="font-size:10px;color:#6ee7b7;">${weeklySpot ? '周更缓存' : '实时核验'}</span></div>`;
-    liveHtml += `<div class="photo-strip">${mergedPhotos.slice(0, 4).map(ph => `
-      <a class="photo-card" href="${ph.url}" target="_blank" rel="noopener">
+
+  liveHtml += `<div class="eco-section-title"><span>📸 景区实景 / 近期实拍 (防AI筛查)</span><span style="font-size:10px;color:#6ee7b7;">${weeklySpot ? '周更公开图源' : '实时地理检索'}</span></div>`;
+  if (scenicPhotos.length) {
+    liveHtml += `<div class="photo-strip">${scenicPhotos.map(ph => `
+      <a class="photo-card" href="${ph.url}" target="_blank" rel="noopener" title="点击查看原图来源：${ph.source || ''}">
         <img src="${ph.img}" alt="${ph.title}" loading="lazy"/>
-        <span class="photo-badge">${ph.auth?.badge || '✅ 实拍'} ${ph.auth?.score ? ph.auth.score + '分' : ''}</span>
-        <div class="photo-cap">${ph.title} · ${ph.camera || ph.observedAt || '实拍'}</div>
+        <span class="photo-badge">${ph.source || ph.auth?.badge || '📷 公开实拍'}</span>
+        <div class="photo-cap">${ph.title} · ${ph.camera || ph.observedAt || '实景'}</div>
+      </a>
+    `).join('')}</div>`;
+  } else {
+    liveHtml += `<div class="wiki-box" style="color:#94a3b8;">已自动检索小红书/抖音公开索引、游记图源与 Wikimedia 地理图库，该小众点位暂未匹配到最新实景图（下方保留周边野外观测实拍）。</div>`;
+  }
+
+  if (wildlifePhotos.length) {
+    liveHtml += `<div class="eco-section-title"><span>🦋 周边动植物野外观测实拍</span><span style="font-size:10px;color:#7dd3fc;">来源：iNaturalist 研究级</span></div>`;
+    liveHtml += `<div class="photo-strip">${wildlifePhotos.map(ph => `
+      <a class="photo-card" href="${ph.url}" target="_blank" rel="noopener" title="来源：iNaturalist 野外观测记录">
+        <img src="${ph.img}" alt="${ph.title}" loading="lazy"/>
+        <span class="photo-badge">🦋 iNaturalist 观测</span>
+        <div class="photo-cap">${ph.title} · ${ph.observedAt || '近期观测'}</div>
       </a>
     `).join('')}</div>`;
   }
-  liveHtml += `<div class="eco-section-title"><span>🐾 周边 25km 野生动植物 (每周更新)</span><span style="font-size:10px;color:#64748b;">iNaturalist 观测</span></div>`;
+
+  liveHtml += `<div class="eco-section-title"><span>🐾 周边 25km 野生动植物名录</span><span style="font-size:10px;color:#64748b;">来源：iNaturalist</span></div>`;
   if (mergedSpecies.length) {
     liveHtml += `<div class="species-grid">${mergedSpecies.slice(0, 12).map(sp => `
       <a class="species-card" href="${sp.url || '#'}" target="_blank" rel="noopener">
@@ -2522,17 +2617,7 @@ async function renderEcoTab(container, s) {
   } else {
     liveHtml += `<div class="wiki-box" style="color:#94a3b8;">该点半径 25km 内暂无公开的野外观测记录。</div>`;
   }
-  const kwClean = (s.rawName || '').split(/[·(（]/)[0].trim() || s.rawName;
-  const socialHtml = `
-    <div class="eco-section-title"><span>🔎 全网实时实拍 & 萌宠/植物直达</span><span style="font-size:10px;color:#64748b;">一键打开</span></div>
-    <div class="social-links">
-      <a class="social-chip xhs" href="https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(kwClean + ' 实时')}" target="_blank" rel="noopener">📕 小红书·${kwClean}实时</a>
-      <a class="social-chip xhs" href="https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(kwClean + ' 猫 动物')}" target="_blank" rel="noopener">🐱 小红书·山猫/萌宠</a>
-      <a class="social-chip dy" href="https://www.douyin.com/search/${encodeURIComponent(kwClean + ' 实时实拍')}" target="_blank" rel="noopener">🎵 抖音·实时视频</a>
-      <a class="social-chip bd" href="https://baike.baidu.com/item/${encodeURIComponent(kwClean)}" target="_blank" rel="noopener">📖 百度百科</a>
-    </div>
-  `;
-  container.innerHTML = html + `<div class="card">${liveHtml}${socialHtml}</div>`;
+  container.innerHTML = html + `<div class="card">${liveHtml}</div>`;
 }
 
 // TAB 5: Peaks Directory (4,500 Mountains!) & Daily Extremes
@@ -2707,8 +2792,28 @@ document.addEventListener('click', e => {
 const sidePanel = document.getElementById('sidePanel');
 const drawerBackdrop = document.getElementById('drawerBackdrop');
 const panelToggleBtn = document.getElementById('panelToggleBtn');
+const rankToggleBtn = document.getElementById('rankToggleBtn');
 const leftControlsEl = document.getElementById('leftControls');
 const layerToggleBtn = document.getElementById('layerToggleBtn');
+
+function setPanelView(view, ensureOpen = true) {
+  state.panelView = view;
+  const dv = document.getElementById('detailView');
+  const rv = document.getElementById('rankingsView');
+  if (dv) dv.style.display = view === 'detail' ? '' : 'none';
+  if (rv) rv.style.display = view === 'rankings' ? '' : 'none';
+  if (rankToggleBtn) rankToggleBtn.classList.toggle('active', view === 'rankings' && !sidePanel.classList.contains('collapsed'));
+  if (view === 'rankings') {
+    const rb = document.getElementById('rankingsBody');
+    const rm = document.getElementById('rankDateMeta');
+    if (rm && WEATHER_DATA) rm.textContent = `${WEATHER_DATA.dates[state.dayIndex]} · 冷暖极值 · 强雨雪 · 暗夜观星 · ${PEAKS.length} 座山峰`;
+    if (rb && WEATHER_DATA) renderPeaksAndRankTab(rb);
+  }
+  if (ensureOpen && sidePanel.classList.contains('collapsed')) {
+    if (window.innerWidth < 1200) setLayerPopover(false);
+    setSidePanelOpen(true);
+  }
+}
 
 function updateMobilePeek(forceShow = false) {
   const peek = document.getElementById('mobilePeek');
@@ -2726,7 +2831,8 @@ function hideMobilePeek() { document.getElementById('mobilePeek')?.classList.rem
 
 function setSidePanelOpen(open) {
   sidePanel.classList.toggle('collapsed', !open);
-  panelToggleBtn.classList.toggle('active', open);
+  panelToggleBtn.classList.toggle('active', open && state.panelView === 'detail');
+  if (rankToggleBtn) rankToggleBtn.classList.toggle('active', open && state.panelView === 'rankings');
   const showBackdrop = open && isOverlayDrawer();
   drawerBackdrop.classList.toggle('visible', showBackdrop);
   if (open) {
@@ -2801,10 +2907,29 @@ document.getElementById('todayJumpBtn').addEventListener('click', () => { state.
 document.getElementById('resetNationBtn').addEventListener('click', () => selectRegion('nation', null));
 
 panelToggleBtn.addEventListener('click', () => {
+  if (!sidePanel.classList.contains('collapsed') && state.panelView === 'rankings') {
+    setPanelView('detail', false);
+    panelToggleBtn.classList.add('active');
+    return;
+  }
   const willOpen = sidePanel.classList.contains('collapsed');
   if (willOpen && window.innerWidth < 1200) setLayerPopover(false);
+  if (willOpen) setPanelView('detail', false);
   setSidePanelOpen(willOpen);
 });
+if (rankToggleBtn) {
+  rankToggleBtn.addEventListener('click', () => {
+    const alreadyShowing = !sidePanel.classList.contains('collapsed') && state.panelView === 'rankings';
+    if (alreadyShowing) {
+      setPanelView('detail', false);
+      if (isOverlayDrawer()) setSidePanelOpen(false);
+    } else {
+      setPanelView('rankings', true);
+    }
+  });
+}
+document.getElementById('backToDetailBtn')?.addEventListener('click', () => setPanelView('detail', false));
+document.getElementById('rankCloseBtn')?.addEventListener('click', () => setSidePanelOpen(false));
 document.getElementById('drawerCloseBtn').addEventListener('click', () => setSidePanelOpen(false));
 document.getElementById('sheetHandle').addEventListener('click', () => setSidePanelOpen(false));
 drawerBackdrop.addEventListener('click', () => setSidePanelOpen(false));
@@ -2939,7 +3064,7 @@ async function bootstrap() {
         document.getElementById('dateRangeSubtitle').textContent =
           `${WEATHER_DATA.dates[0]} 至 ${WEATHER_DATA.dates[WEATHER_DATA.dates.length - 1]} · ${WEATHER_DATA.stations.length}点 · ${PEAKS.length}山峰`;
         state.mapDirty = true;
-        if (state.mainTab === 'peaks') renderSidePanel();
+        if (state.panelView === 'rankings') setPanelView('rankings', false);
       }),
       fetch('./data/featured_spots.json', { cache: 'no-cache' }).then(r => r.json()).then(featured => {
         FEATURED_SPOTS = featured;

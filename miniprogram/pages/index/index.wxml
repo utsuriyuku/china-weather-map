@@ -49,7 +49,8 @@
   <view class="float-tools" style="top: {{statusBarHeight + 88}}px;">
     <view class="coord-chip">📍 {{cursorLat}}°N, {{cursorLon}}°E · B{{cursorBortle}}</view>
     <view class="tool-btn {{showPeaks ? 'on' : ''}}" bindtap="onTogglePeaks">🏔️山峰</view>
-    <view class="tool-btn" bindtap="onOpenSheet">📊详情</view>
+    <view class="tool-btn {{sheetOpen && sheetMode === 'rankings' ? 'on' : ''}}" bindtap="onOpenRankings">🏆榜单</view>
+    <view class="tool-btn {{sheetOpen && sheetMode === 'detail' ? 'on' : ''}}" bindtap="onOpenSheet">📊详情</view>
   </view>
 
   <!-- 底部 22 天时间轴（前1周实况 + 今日 + 后2周预报） -->
@@ -81,6 +82,42 @@
     <view class="sheet-handle-bar" bindtap="onCloseSheet"><view class="sheet-handle"></view></view>
 
     <scroll-view class="sheet-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <!-- 独立顶层：全国 4,500 座山峰名录与榜单视图 -->
+      <view wx:if="{{sheetMode === 'rankings'}}">
+        <view class="spot-head">
+          <view class="spot-head-left">
+            <text class="spot-title">🏆 全国山峰库 ({{peaksTotal}}座)</text>
+            <text class="spot-sub">按省份筛选全国山峰海拔 · 点击查看山顶温差与生态</text>
+          </view>
+          <view class="spot-head-right">
+            <view class="pill-btn" bindtap="onBackToDetail">← 返回详情</view>
+            <view class="close-btn" bindtap="onCloseSheet">✕</view>
+          </view>
+        </view>
+        <view class="section-card">
+          <view class="card-head-row">
+            <text class="card-title">🏔️ 全国山峰海拔库</text>
+            <picker mode="selector" range="{{peakProvinces}}" value="{{peakProvIdx}}" bindchange="onPickPeakProvince">
+              <view class="prov-picker">省份：{{peakProvinces[peakProvIdx]}} ▾</view>
+            </picker>
+          </view>
+          <view class="peak-list">
+            <view
+              wx:for="{{filteredPeaks}}"
+              wx:key="name"
+              class="pk-row"
+              data-idx="{{index}}"
+              bindtap="onSelectPeakFromList"
+            >
+              <text class="pk-name">⛰️ {{item[0]}} <text class="pk-prov">{{item[1]}}</text></text>
+              <text class="pk-elev">{{item[4]}}m</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 地点 / 全国详情视图 -->
+      <view wx:else>
       <!-- 选中区域头部 -->
       <view class="spot-head">
         <view class="spot-head-left">
@@ -175,13 +212,12 @@
         </view>
       </view>
 
-      <!-- 5 大功能 Tab -->
+      <!-- 4 大地点专属功能 Tab -->
       <view class="tab-bar">
         <view class="tab-item {{activeTab === 'trend' ? 'on' : ''}}" data-tab="trend" bindtap="onSwitchTab">22天</view>
         <view class="tab-item {{activeTab === 'hourly' ? 'on' : ''}}" data-tab="hourly" bindtap="onSwitchTab">逐小时</view>
         <view class="tab-item {{activeTab === 'astro' ? 'on' : ''}}" data-tab="astro" bindtap="onSwitchTab">观星</view>
         <view class="tab-item {{activeTab === 'eco' ? 'on' : ''}}" data-tab="eco" bindtap="onSwitchTab">🌿生态</view>
-        <view class="tab-item {{activeTab === 'peaks' ? 'on' : ''}}" data-tab="peaks" bindtap="onSwitchTab">🏔️山峰</view>
       </view>
 
       <!-- TAB 1: 22天趋势列表 -->
@@ -261,19 +297,30 @@
           <text class="eco-sub">✨ {{ecoData.featured.stargazing}}</text>
         </view>
 
-        <view wx:if="{{ecoData.photos.length > 0}}" style="margin-top:16rpx;">
-          <view class="card-title">📸 近期区域实景实拍 (防AI核验)</view>
+        <view wx:if="{{ecoData.scenicPhotos.length > 0}}" style="margin-top:16rpx;">
+          <view class="card-title">📸 景区实景 / 近期实拍 (标注来源)</view>
           <view class="photo-grid">
-            <view wx:for="{{ecoData.photos}}" wx:key="img" class="photo-item" data-url="{{item.img}}" bindtap="onPreviewPhoto">
+            <view wx:for="{{ecoData.scenicPhotos}}" wx:key="img" class="photo-item" data-url="{{item.img}}" bindtap="onPreviewPhoto">
               <image class="photo-img" src="{{item.img}}" mode="aspectFill" lazy-load/>
-              <text class="photo-tag">{{item.auth.badge}}</text>
+              <text class="photo-tag">{{item.source || item.auth.badge}}</text>
+              <text class="photo-cap">{{item.title}} · {{item.observedAt}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{ecoData.wildlifePhotos.length > 0}}" style="margin-top:16rpx;">
+          <view class="card-title">🦋 周边动植物观测实拍 (来源：iNaturalist)</view>
+          <view class="photo-grid">
+            <view wx:for="{{ecoData.wildlifePhotos}}" wx:key="img" class="photo-item" data-url="{{item.img}}" bindtap="onPreviewPhoto">
+              <image class="photo-img" src="{{item.img}}" mode="aspectFill" lazy-load/>
+              <text class="photo-tag">🦋 iNaturalist</text>
               <text class="photo-cap">{{item.title}} · {{item.observedAt}}</text>
             </view>
           </view>
         </view>
 
         <view wx:if="{{ecoData.species.length > 0}}" style="margin-top:16rpx;">
-          <view class="card-title">🐾 周边野生动植物 (每周更新缓存)</view>
+          <view class="card-title">🐾 周边野生动植物 (来源：iNaturalist)</view>
           <view class="species-grid">
             <view wx:for="{{ecoData.species}}" wx:key="name" class="sp-card">
               <image wx:if="{{item.img}}" class="sp-img" src="{{item.img}}" mode="aspectFill" lazy-load/>
@@ -285,32 +332,11 @@
           </view>
         </view>
 
-        <view wx:if="{{!ecoData.featured && ecoData.species.length === 0 && !ecoLoading}}" class="empty-tip">
-          点击任意山峰或开通云函数 spotEncyclopedia 后自动从云数据库读取周更生态百科。
+        <view wx:if="{{!ecoData.featured && ecoData.scenicPhotos.length === 0 && ecoData.species.length === 0 && !ecoLoading}}" class="empty-tip">
+          点击任意山峰即可查看垂直带生态参考、实景实拍与周更动植物名录。
         </view>
         <view wx:if="{{ecoLoading}}" class="empty-tip">🌿 正在加载云端百科与实拍生态图鉴...</view>
       </view>
-
-      <!-- TAB 5: 全国 4,500 座山峰名录 -->
-      <view wx:if="{{activeTab === 'peaks'}}" class="section-card">
-        <view class="card-head-row">
-          <text class="card-title">🏔️ 全国山峰海拔库 ({{peaksTotal}}座)</text>
-          <picker mode="selector" range="{{peakProvinces}}" value="{{peakProvIdx}}" bindchange="onPickPeakProvince">
-            <view class="prov-picker">省份：{{peakProvinces[peakProvIdx]}} ▾</view>
-          </picker>
-        </view>
-        <view class="peak-list">
-          <view
-            wx:for="{{filteredPeaks}}"
-            wx:key="name"
-            class="pk-row"
-            data-idx="{{index}}"
-            bindtap="onSelectPeakFromList"
-          >
-            <text class="pk-name">⛰️ {{item[0]}} <text class="pk-prov">{{item[1]}}</text></text>
-            <text class="pk-elev">{{item[4]}}m</text>
-          </view>
-        </view>
       </view>
 
       <!-- 微信官方流量主 Banner 广告位（开通流量主填入 unit-id 后自动展示） -->
