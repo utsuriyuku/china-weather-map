@@ -52,15 +52,62 @@
     </scroll-view>
   </view>
 
-  <!-- 右上角实时坐标与快捷操作胶囊 -->
+  <!-- 地图顶部快捷搜索栏 + 操作胶囊（与高德/腾讯地图一致，打开即见搜索！） -->
   <view class="float-tools" style="top: {{statusBarHeight + 88}}px;">
-    <view class="coord-chip">📍 {{cursorLat}}°N, {{cursorLon}}°E · B{{cursorBortle}}</view>
+    <view class="map-search-trigger" bindtap="onOpenSearch">🔍 搜城市 / 冷门村 / 4500山峰</view>
     <view class="tool-btn {{showPeaks ? 'on' : ''}}" bindtap="onTogglePeaks">🏔️山峰</view>
     <view class="tool-btn {{sheetOpen && sheetMode === 'rankings' ? 'on' : ''}}" bindtap="onOpenRankings">🏆榜单</view>
     <view class="tool-btn {{sheetOpen && sheetMode === 'detail' ? 'on' : ''}}" bindtap="onOpenSheet">📊详情</view>
   </view>
 
-  <!-- 左下角气象色阶图例（与 GitHub 网页版同款） -->
+  <!-- 顶层全局搜索浮层（点击搜索栏展开，自动拉起键盘 + 4500山峰/城市/云端冷门村庄三合一） -->
+  <view wx:if="{{searchOpen}}" class="search-overlay" style="padding-top: {{statusBarHeight + 8}}px;">
+    <view class="search-overlay-bar" style="padding-right: {{capsuleRightPad}}px;">
+      <view class="search-box-top">
+        <text class="search-ico">🔍</text>
+        <input
+          class="search-input"
+          focus="{{searchOpen}}"
+          value="{{searchQuery}}"
+          placeholder="搜冷门村庄、城市或4500座山峰 (如: 北极村、稻城、莽山)..."
+          placeholder-style="color:#64748b;"
+          bindinput="onSearchInput"
+          confirm-type="search"
+          bindconfirm="onSearchConfirm"
+        />
+        <view wx:if="{{searchQuery}}" class="search-clear" bindtap="onClearSearch">✕</view>
+      </view>
+      <view class="search-cancel" bindtap="onCloseSearch">取消</view>
+    </view>
+    <scroll-view wx:if="{{searchResults.length > 0}}" class="search-overlay-list" scroll-y>
+      <view
+        wx:for="{{searchResults}}"
+        wx:key="key"
+        class="sr-row"
+        data-idx="{{index}}"
+        bindtap="onPickSearchResult"
+      >
+        <text class="sr-name">{{item.icon}} {{item.name}}</text>
+        <text class="sr-meta">{{item.meta}}</text>
+      </view>
+    </scroll-view>
+    <view wx:elif="{{searchQuery}}" class="search-overlay-empty">🌐 正在云端检索「{{searchQuery}}」...</view>
+    <view wx:else class="search-overlay-hints">
+      <text class="hint-lbl">热门直达：</text>
+      <view class="hint-chips">
+        <text class="hint-chip" data-q="黄山" bindtap="onQuickSearch">🏔️ 黄山</text>
+        <text class="hint-chip" data-q="武当山" bindtap="onQuickSearch">🐱 武当山</text>
+        <text class="hint-chip" data-q="莽山" bindtap="onQuickSearch">🏔️ 莽山</text>
+        <text class="hint-chip" data-q="北极村" bindtap="onQuickSearch">❄️ 北极村</text>
+        <text class="hint-chip" data-q="稻城" bindtap="onQuickSearch">✨ 稻城</text>
+        <text class="hint-chip" data-q="雪峰山" bindtap="onQuickSearch">🏔️ 雪峰山</text>
+      </view>
+    </view>
+    <view class="search-overlay-mask" bindtap="onCloseSearch"></view>
+  </view>
+
+  <!-- 左下角实时坐标胶囊 + 气象色阶图例（与 GitHub 网页版同款位置） -->
+  <view class="coord-float">📍 {{cursorLat}}°N, {{cursorLon}}°E · B{{cursorBortle}}</view>
   <view class="legend-mini">
     <view class="lg-head">
       <text class="lg-title">{{legend.title}}</text>
@@ -159,34 +206,6 @@
         <view class="spot-head-right">
           <view wx:if="{{selectedSpot.type !== 'nation'}}" class="pill-btn" bindtap="onResetNation">全国</view>
           <view class="close-btn" bindtap="onCloseSheet">✕</view>
-        </view>
-      </view>
-
-      <!-- 三合一搜索框：内置城市 + 4500山峰 + 腾讯位置服务村庄/POI -->
-      <view class="search-box">
-        <input
-          class="search-input"
-          value="{{searchQuery}}"
-          placeholder="搜冷门村庄、城市或4500座山峰 (如: 莽山、雪峰山、天堂顶)..."
-          placeholder-style="color:#64748b;"
-          bindinput="onSearchInput"
-          confirm-type="search"
-          bindconfirm="onSearchConfirm"
-        />
-        <view wx:if="{{searchQuery}}" class="search-clear" bindtap="onClearSearch">✕</view>
-      </view>
-
-      <!-- 搜索结果下拉 -->
-      <view wx:if="{{searchResults.length > 0}}" class="search-list">
-        <view
-          wx:for="{{searchResults}}"
-          wx:key="key"
-          class="sr-row"
-          data-idx="{{index}}"
-          bindtap="onPickSearchResult"
-        >
-          <text class="sr-name">{{item.icon}} {{item.name}}</text>
-          <text class="sr-meta">{{item.meta}}</text>
         </view>
       </view>
 

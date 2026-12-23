@@ -103,6 +103,7 @@ Page({
     sheetOpen: false,
     sheetMode: 'detail',
     activeTab: 'trend',
+    searchOpen: false,
     searchQuery: '',
     searchResults: [],
     selectedSpot: { type: 'nation', title: '🗺️ 全国综合概览', subtitle: '', elev: null, baseElev: null, bortle: 3, lon: 105.0, lat: 34.5 },
@@ -1121,19 +1122,31 @@ Page({
       }, 300);
     }
   },
+  onOpenSearch() {
+    this.setData({ searchOpen: true, sheetOpen: false });
+  },
+  onCloseSearch() {
+    this.setData({ searchOpen: false, searchQuery: '', searchResults: [] });
+  },
+  onQuickSearch(e) {
+    const q = e.currentTarget.dataset.q || '';
+    if (q) this.onSearchInput({ detail: { value: q } });
+  },
   onSearchConfirm() {},
   onClearSearch() { this.setData({ searchQuery: '', searchResults: [] }); },
   onPickSearchResult(e) {
     const item = this.data.searchResults[Number(e.currentTarget.dataset.idx)];
-    this.setData({ searchQuery: '', searchResults: [] });
+    this.setData({ searchOpen: false, searchQuery: '', searchResults: [] });
     if (!item) return;
     if (item.kind === 'peak') this.selectPeak(item.payload);
     else if (item.kind === 'station') {
       const s = item.payload;
       this._customSeries = null;
+      const lp = sampleLightPollution(s.lon, s.lat);
       this.setData({
+        sheetOpen: true, sheetMode: 'detail',
         mapLat: s.lat, mapLon: s.lon, mapScale: 7,
-        selectedSpot: { type: 'station', id: s.id, rawName: s.city, province: s.province, title: `📍 ${s.city}`, subtitle: `${s.province} · ${this.data.activeDate}`, elev: s.elev, bortle: 5, lon: s.lon, lat: s.lat }
+        selectedSpot: { type: 'station', id: s.id, rawName: s.city, province: s.province, title: `📍 ${s.city}`, subtitle: `${s.province} · ${this.data.activeDate}`, elev: s.elev, bortle: lp.bortle, lon: s.lon, lat: s.lat }
       });
       this.refreshSelectedInspector();
     } else if (item.kind === 'poi') {
