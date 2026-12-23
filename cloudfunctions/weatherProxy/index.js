@@ -108,10 +108,15 @@ exports.main = async (event) => {
     };
   }
 
-  // 写入云数据库缓存（忽略集合尚未创建错误，部署时按 README 建集合即可）
+  // 写入云数据库缓存（若集合尚未创建则自动建集合并重试写入）
   try {
     await db.collection('weather_cache').doc(cacheKey).set({ data: { ts: Date.now(), payload } });
-  } catch {}
+  } catch (e) {
+    try {
+      await db.createCollection('weather_cache');
+      await db.collection('weather_cache').doc(cacheKey).set({ data: { ts: Date.now(), payload } });
+    } catch {}
+  }
 
   return { ok: true, cached: false, ...payload };
 };

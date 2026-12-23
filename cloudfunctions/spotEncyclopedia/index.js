@@ -103,10 +103,15 @@ exports.main = async (event) => {
     ecoUpdatedAt: Date.now()
   };
 
-  // 写回云数据库永久沉淀，后续全国用户毫秒级读取
+  // 写回云数据库永久沉淀（若集合尚未创建则自动建集合并写入）
   try {
     await db.collection('spot_guides').doc(docId).set({ data: record });
-  } catch {}
+  } catch (e) {
+    try {
+      await db.createCollection('spot_guides');
+      await db.collection('spot_guides').doc(docId).set({ data: record });
+    } catch {}
+  }
 
   return { ok: true, cached: false, ...record };
 };
