@@ -2404,7 +2404,8 @@ async function renderEcoTab(container, s) {
         <div style="font-size:11px;color:#94a3b8;margin-top:6px;line-height:1.5;">
           <div><b>📅 最佳季节：</b>${feat.bestSeason}</div>
           <div><b>🥾 行程参考：</b>${feat.hikeTime}</div>
-          <div><b>🌿 代表物种：</b>${feat.ecology}</div>
+          ${feat.pets ? `<div style="color:#fde68a;"><b>🐱 萌宠/偶遇：</b>${feat.pets}</div>` : ''}
+          <div><b>🌿 特色动植物：</b>${feat.ecology}</div>
           <div><b>✨ 观星贴士：</b>${feat.stargazing}</div>
         </div>
       </div>
@@ -2490,7 +2491,17 @@ async function renderEcoTab(container, s) {
   } else {
     liveHtml += `<div class="wiki-box" style="color:#94a3b8;">该点半径 25km 内暂无公开的野外观测记录。</div>`;
   }
-  container.innerHTML = html + `<div class="card">${liveHtml}</div>`;
+  const kwClean = (s.rawName || '').split(/[·(（]/)[0].trim() || s.rawName;
+  const socialHtml = `
+    <div class="eco-section-title"><span>🔎 全网实时实拍 & 萌宠/植物直达</span><span style="font-size:10px;color:#64748b;">一键打开</span></div>
+    <div class="social-links">
+      <a class="social-chip xhs" href="https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(kwClean + ' 实时')}" target="_blank" rel="noopener">📕 小红书·${kwClean}实时</a>
+      <a class="social-chip xhs" href="https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(kwClean + ' 猫 动物')}" target="_blank" rel="noopener">🐱 小红书·山猫/萌宠</a>
+      <a class="social-chip dy" href="https://www.douyin.com/search/${encodeURIComponent(kwClean + ' 实时实拍')}" target="_blank" rel="noopener">🎵 抖音·实时视频</a>
+      <a class="social-chip bd" href="https://baike.baidu.com/item/${encodeURIComponent(kwClean)}" target="_blank" rel="noopener">📖 百度百科</a>
+    </div>
+  `;
+  container.innerHTML = html + `<div class="card">${liveHtml}${socialHtml}</div>`;
 }
 
 // TAB 5: Peaks Directory (4,500 Mountains!) & Daily Extremes

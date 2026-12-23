@@ -252,6 +252,7 @@
             <text wx:for="{{ecoData.featured.tags}}" wx:key="*this" class="chip green">{{item}}</text>
           </view>
           <text class="eco-text">{{ecoData.featured.highlights}}</text>
+          <text wx:if="{{ecoData.featured.pets}}" class="eco-sub" style="color:#fde68a;">🐱 萌宠/偶遇：{{ecoData.featured.pets}}</text>
           <text class="eco-sub">📅 {{ecoData.featured.bestSeason}}</text>
           <text class="eco-sub">🌿 {{ecoData.featured.ecology}}</text>
           <text class="eco-sub">✨ {{ecoData.featured.stargazing}}</text>
