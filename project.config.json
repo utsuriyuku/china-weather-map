@@ -1,0 +1,19 @@
+{
+  "description": "中国高精度气象 · 观星 · 登山交互地图（微信小程序 + 微信云开发）",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "compileType": "miniprogram",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "bigPackageSizeSupport": true
+  },
+  "libVersion": "3.4.0",
+  "appid": "YOUR_WECHAT_MINIPROGRAM_APPID",
+  "projectname": "china-weather-star-map",
+  "condition": {}
+}

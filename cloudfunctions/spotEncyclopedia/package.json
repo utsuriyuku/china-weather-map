@@ -1,0 +1,9 @@
+{
+  "name": "spotEncyclopedia",
+  "version": "1.0.0",
+  "description": "山峰百科(云数据库永久缓存) + 每周更新野生动植物与防AI核验实拍图",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

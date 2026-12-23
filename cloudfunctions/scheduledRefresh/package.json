@@ -1,0 +1,9 @@
+{
+  "name": "scheduledRefresh",
+  "version": "1.0.0",
+  "description": "云开发定时触发器：每日刷新全国22天气象底图，每周刷新重点山峰动植物与防AI核验实拍图",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

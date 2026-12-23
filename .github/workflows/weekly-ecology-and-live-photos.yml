@@ -1,0 +1,32 @@
+name: Weekly Ecology & Anti-AI Verified Live Photos Refresh
+
+on:
+  schedule:
+    # 每周一北京时间 04:00 自动刷新全国重点山区动植物名录与 EXIF/防AI核验实拍图
+    - cron: '0 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-ecology:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Refresh weekly ecology & EXIF-verified live photos
+        run: |
+          python scripts/refresh_weekly_ecology.py
+          python scripts/sync_release.py
+      - name: Commit weekly live feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/weekly_live_feed.json miniprogram/data/weekly_live_feed.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(weekly): auto-refresh wildlife ecology & anti-AI verified live photos"
+            git push
+          fi

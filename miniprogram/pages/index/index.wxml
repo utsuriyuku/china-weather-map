@@ -1,0 +1,320 @@
+<view class="page-root">
+  <!-- 底层：腾讯位置服务原生地图底板（支持缩放至村镇/山脉、点击任意坐标查实况） -->
+  <map
+    id="chinaMap"
+    class="base-map"
+    latitude="{{mapLat}}"
+    longitude="{{mapLon}}"
+    scale="{{mapScale}}"
+    enable-satellite="{{isSatellite}}"
+    show-location="{{true}}"
+    markers="{{mapMarkers}}"
+    circles="{{heatCircles}}"
+    bindtap="onMapTap"
+    bindmarkertap="onMarkerTap"
+    bindregionchange="onRegionChange"
+  />
+
+  <!-- 顶部胶囊安全区自适配导航栏 -->
+  <view class="top-header" style="padding-top: {{statusBarHeight}}px;">
+    <view class="header-row1" style="padding-right: {{capsuleRightPad}}px;">
+      <view class="brand-wrap">
+        <text class="brand-icon">🌌</text>
+        <view class="brand-meta">
+          <text class="brand-title">中国气象 · 观星 · 登山</text>
+          <text class="brand-sub">{{activeDate}} · {{phaseText}} · {{moonInfo.icon}}{{moonInfo.name}}{{moonInfo.illum}}%</text>
+        </view>
+      </view>
+      <view class="top-btns">
+        <view class="mini-btn" bindtap="onToggleSatellite">{{isSatellite ? '🗺️矢量' : '🛰️卫星'}}</view>
+        <view class="mini-btn accent" bindtap="onLocateMe">📍定位</view>
+      </view>
+    </view>
+
+    <!-- 8 大气象与观星模式横向滑动栏 -->
+    <scroll-view class="mode-scroll" scroll-x enable-flex show-scrollbar="{{false}}">
+      <view
+        wx:for="{{modes}}"
+        wx:key="id"
+        class="mode-pill {{mode === item.id ? 'active mode-' + item.id : ''}}"
+        data-mode="{{item.id}}"
+        bindtap="onSwitchMode"
+      >
+        <text>{{item.icon}} {{item.label}}</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 右上角实时坐标与快捷操作胶囊 -->
+  <view class="float-tools" style="top: {{statusBarHeight + 88}}px;">
+    <view class="coord-chip">📍 {{cursorLat}}°N, {{cursorLon}}°E · B{{cursorBortle}}</view>
+    <view class="tool-btn {{showPeaks ? 'on' : ''}}" bindtap="onTogglePeaks">🏔️山峰</view>
+    <view class="tool-btn" bindtap="onOpenSheet">📊详情</view>
+  </view>
+
+  <!-- 底部 22 天时间轴（前1周实况 + 今日 + 后2周预报） -->
+  <view class="timeline-dock">
+    <view class="tl-controls">
+      <view class="tl-play" bindtap="onTogglePlay">{{playing ? '⏸' : '▶'}}</view>
+      <view class="tl-today" bindtap="onJumpToday">今日</view>
+    </view>
+    <scroll-view class="days-scroll" scroll-x enable-flex scroll-into-view="{{scrollDayId}}" show-scrollbar="{{false}}">
+      <view
+        wx:for="{{timelineDays}}"
+        wx:key="date"
+        id="day-{{index}}"
+        class="day-pill {{index === dayIndex ? 'active' : ''}} {{item.isToday ? 'today' : ''}} {{item.isForecast ? 'fc' : ''}}"
+        data-idx="{{index}}"
+        bindtap="onSelectDay"
+      >
+        <text class="dp-date">{{item.shortDate}}</text>
+        <text class="dp-sub">{{item.tag}}</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 底部抽屉遮罩 -->
+  <view class="sheet-mask {{sheetOpen ? 'show' : ''}}" bindtap="onCloseSheet"></view>
+
+  <!-- 原生底部上拉详情面板 -->
+  <view class="bottom-sheet {{sheetOpen ? 'open' : ''}}">
+    <view class="sheet-handle-bar" bindtap="onCloseSheet"><view class="sheet-handle"></view></view>
+
+    <scroll-view class="sheet-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <!-- 选中区域头部 -->
+      <view class="spot-head">
+        <view class="spot-head-left">
+          <text class="spot-title">{{selectedSpot.title}}</text>
+          <text class="spot-sub">{{selectedSpot.subtitle}}</text>
+          <view class="badge-row">
+            <text wx:if="{{selectedSpot.elev !== null}}" class="chip green">⛰️ 海拔 {{selectedSpot.elev}}m</text>
+            <text wx:if="{{selectedSpot.bortle}}" class="chip purple">🌌 Bortle {{selectedSpot.bortle}}</text>
+            <text class="chip gold">{{moonInfo.icon}} {{moonInfo.name}} {{moonInfo.illum}}%</text>
+          </view>
+        </view>
+        <view class="spot-head-right">
+          <view wx:if="{{selectedSpot.type !== 'nation'}}" class="pill-btn" bindtap="onResetNation">全国</view>
+          <view class="close-btn" bindtap="onCloseSheet">✕</view>
+        </view>
+      </view>
+
+      <!-- 三合一搜索框：内置城市 + 4500山峰 + 腾讯位置服务村庄/POI -->
+      <view class="search-box">
+        <input
+          class="search-input"
+          value="{{searchQuery}}"
+          placeholder="搜冷门村庄、城市或4500座山峰 (如: 莽山、雪峰山、天堂顶)..."
+          placeholder-style="color:#64748b;"
+          bindinput="onSearchInput"
+          confirm-type="search"
+          bindconfirm="onSearchConfirm"
+        />
+        <view wx:if="{{searchQuery}}" class="search-clear" bindtap="onClearSearch">✕</view>
+      </view>
+
+      <!-- 搜索结果下拉 -->
+      <view wx:if="{{searchResults.length > 0}}" class="search-list">
+        <view
+          wx:for="{{searchResults}}"
+          wx:key="key"
+          class="sr-row"
+          data-idx="{{index}}"
+          bindtap="onPickSearchResult"
+        >
+          <text class="sr-name">{{item.icon}} {{item.name}}</text>
+          <text class="sr-meta">{{item.meta}}</text>
+        </view>
+      </view>
+
+      <!-- 山峰山底↔山顶温差与风寒卡片 -->
+      <view wx:if="{{mountainCalc}}" class="mtn-card">
+        <view class="card-title">🏔️ 山底 ↔ 山顶气温换算 (直减率 {{mountainCalc.gamma}}°C/km)</view>
+        <view class="mtn-grid">
+          <view class="mtn-box">
+            <text class="mtn-lbl">山脚 ({{selectedSpot.baseElev}}m)</text>
+            <text class="mtn-val warm">{{mountainCalc.botMean}}°C</text>
+            <text class="mtn-sub">{{mountainCalc.botMax}}° / {{mountainCalc.botMin}}°</text>
+          </view>
+          <view class="mtn-box">
+            <text class="mtn-lbl">山顶 ({{selectedSpot.elev}}m)</text>
+            <text class="mtn-val cyan">{{mountainCalc.topMean}}°C</text>
+            <text class="mtn-sub">{{mountainCalc.topMax}}° / {{mountainCalc.topMin}}°</text>
+          </view>
+          <view class="mtn-box">
+            <text class="mtn-lbl">夜间风寒</text>
+            <text class="mtn-val snow">{{mountainCalc.windChill}}°C</text>
+            <text class="mtn-sub">风 ~{{mountainCalc.summitWind}}km/h</text>
+          </view>
+        </view>
+        <view class="mtn-tips">
+          <text wx:for="{{mountainCalc.tips}}" wx:key="*this" class="mtn-tip-line">{{item}}</text>
+        </view>
+      </view>
+
+      <!-- 4 项当日核心 KPI -->
+      <view class="kpi-grid">
+        <view class="kpi-card">
+          <text class="kpi-lbl">日均气温</text>
+          <text class="kpi-val">{{kpi.tmean}}°C</text>
+          <text class="kpi-sub">高 {{kpi.tmax}}° / 低 {{kpi.tmin}}°</text>
+        </view>
+        <view class="kpi-card">
+          <text class="kpi-lbl">实况 / 降雨雪</text>
+          <text class="kpi-val small">{{kpi.wxText}}</text>
+          <text class="kpi-sub">雨 {{kpi.rain}}mm · 雪 {{kpi.snow}}cm</text>
+        </view>
+        <view class="kpi-card">
+          <text class="kpi-lbl">云量 / 湿度风</text>
+          <text class="kpi-val">{{kpi.cloud}}%</text>
+          <text class="kpi-sub">湿 {{kpi.hum}}% · 风 {{kpi.wind}}km/h</text>
+        </view>
+        <view class="kpi-card">
+          <text class="kpi-lbl">✨ 观星指数 ({{astroCard.grade}})</text>
+          <text class="kpi-val" style="color:{{astroCard.color}}">{{astroCard.total}}分</text>
+          <text class="kpi-sub">{{astroCard.bortleText}}</text>
+        </view>
+      </view>
+
+      <!-- 5 大功能 Tab -->
+      <view class="tab-bar">
+        <view class="tab-item {{activeTab === 'trend' ? 'on' : ''}}" data-tab="trend" bindtap="onSwitchTab">22天</view>
+        <view class="tab-item {{activeTab === 'hourly' ? 'on' : ''}}" data-tab="hourly" bindtap="onSwitchTab">逐小时</view>
+        <view class="tab-item {{activeTab === 'astro' ? 'on' : ''}}" data-tab="astro" bindtap="onSwitchTab">观星</view>
+        <view class="tab-item {{activeTab === 'eco' ? 'on' : ''}}" data-tab="eco" bindtap="onSwitchTab">🌿生态</view>
+        <view class="tab-item {{activeTab === 'peaks' ? 'on' : ''}}" data-tab="peaks" bindtap="onSwitchTab">🏔️山峰</view>
+      </view>
+
+      <!-- TAB 1: 22天趋势列表 -->
+      <view wx:if="{{activeTab === 'trend'}}" class="section-card">
+        <view class="card-title">前 1 周实况 + 后 2 周预报明细</view>
+        <view class="day-table">
+          <view
+            wx:for="{{trendRows}}"
+            wx:key="date"
+            class="dt-row {{index === dayIndex ? 'cur' : ''}}"
+            data-idx="{{index}}"
+            bindtap="onSelectDay"
+          >
+            <text class="dt-col date">{{item.shortDate}} {{item.tag}}</text>
+            <text class="dt-col">{{item.tmax}}°/{{item.tmin}}°</text>
+            <text class="dt-col">云{{item.cloud}}%</text>
+            <text class="dt-col rain">{{item.rain}}mm</text>
+            <text class="dt-col snow">{{item.snow}}cm</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- TAB 2: 逐小时精细预报（支持激励视频解锁长周期/深度报告） -->
+      <view wx:if="{{activeTab === 'hourly'}}" class="section-card">
+        <view class="card-head-row">
+          <text class="card-title">24 小时实温 / 体感 / 分层云量</text>
+          <text wx:if="{{hourlySummary}}" class="badge-mini">清晨云海 {{hourlySummary.cloudSea}}%</text>
+        </view>
+        <view wx:if="{{adGateLocked}}" class="ad-gate-box">
+          <text class="ad-gate-txt">观看一次简短激励视频，免费解锁今日全部山顶逐小时与未来 14 天深度预报</text>
+          <button class="ad-unlock-btn" bindtap="onUnlockWithAd">🎬 免费看视频解锁</button>
+        </view>
+        <view wx:elif="{{hourlyLoading}}" class="empty-tip">⏳ 正在通过微信云开发拉取精细逐小时数据...</view>
+        <view wx:elif="{{hourlyRows.length > 0}}" class="hourly-list">
+          <view wx:for="{{hourlyRows}}" wx:key="hour" class="hr-row">
+            <text class="hr-time">{{item.hour}}</text>
+            <text class="hr-temp">{{item.temp}}° <text class="hr-app">(感{{item.app}}°)</text></text>
+            <text class="hr-cloud">低云{{item.low}}% / 总{{item.cloud}}%</text>
+            <text class="hr-prec">{{item.precText}}</text>
+          </view>
+        </view>
+        <view wx:else class="empty-tip">请在微信开发者工具开通云开发并部署 weatherProxy 云函数以查看实时逐小时曲线。</view>
+      </view>
+
+      <!-- TAB 3: 观星与月相 -->
+      <view wx:if="{{activeTab === 'astro'}}" class="section-card">
+        <view class="card-title">✨ 当夜观星条件与无月窗口</view>
+        <view class="astro-win">🌙 {{astroCard.darkWindow}}</view>
+        <view class="astro-meta-grid">
+          <text>🌅 日出/日落：{{astroCard.sunrise}} / {{astroCard.sunset}}</text>
+          <text>🌌 天文暮光：{{astroCard.astroDusk}} – {{astroCard.astroDawn}}</text>
+          <text>🌕 月出/月落：{{astroCard.moonrise}} / {{astroCard.moonset}}</text>
+        </view>
+        <view class="factor-list">
+          <view wx:for="{{astroCard.factors}}" wx:key="label" class="factor-row">
+            <text class="f-lbl">{{item.label}}</text>
+            <view class="f-track"><view class="f-fill" style="width:{{item.pct}}%;background:{{item.color}}"></view></view>
+            <text class="f-val">{{item.val}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- TAB 4: 生态百科 + 防AI核验区域实拍 -->
+      <view wx:if="{{activeTab === 'eco'}}" class="section-card">
+        <view wx:if="{{ecoData.featured}}" class="featured-box">
+          <view class="card-title">🎒 精选山峰旅行攻略</view>
+          <view class="badge-row">
+            <text wx:for="{{ecoData.featured.tags}}" wx:key="*this" class="chip green">{{item}}</text>
+          </view>
+          <text class="eco-text">{{ecoData.featured.highlights}}</text>
+          <text class="eco-sub">📅 {{ecoData.featured.bestSeason}}</text>
+          <text class="eco-sub">🌿 {{ecoData.featured.ecology}}</text>
+          <text class="eco-sub">✨ {{ecoData.featured.stargazing}}</text>
+        </view>
+
+        <view wx:if="{{ecoData.photos.length > 0}}" style="margin-top:16rpx;">
+          <view class="card-title">📸 近期区域实景实拍 (防AI核验)</view>
+          <view class="photo-grid">
+            <view wx:for="{{ecoData.photos}}" wx:key="img" class="photo-item" data-url="{{item.img}}" bindtap="onPreviewPhoto">
+              <image class="photo-img" src="{{item.img}}" mode="aspectFill" lazy-load/>
+              <text class="photo-tag">{{item.auth.badge}}</text>
+              <text class="photo-cap">{{item.title}} · {{item.observedAt}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{ecoData.species.length > 0}}" style="margin-top:16rpx;">
+          <view class="card-title">🐾 周边野生动植物 (每周更新缓存)</view>
+          <view class="species-grid">
+            <view wx:for="{{ecoData.species}}" wx:key="name" class="sp-card">
+              <image wx:if="{{item.img}}" class="sp-img" src="{{item.img}}" mode="aspectFill" lazy-load/>
+              <view class="sp-info">
+                <text class="sp-name">{{item.name}}</text>
+                <text class="sp-meta">{{item.groupLabel}} · {{item.count}}次</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{!ecoData.featured && ecoData.species.length === 0 && !ecoLoading}}" class="empty-tip">
+          点击任意山峰或开通云函数 spotEncyclopedia 后自动从云数据库读取周更生态百科。
+        </view>
+        <view wx:if="{{ecoLoading}}" class="empty-tip">🌿 正在加载云端百科与实拍生态图鉴...</view>
+      </view>
+
+      <!-- TAB 5: 全国 4,500 座山峰名录 -->
+      <view wx:if="{{activeTab === 'peaks'}}" class="section-card">
+        <view class="card-head-row">
+          <text class="card-title">🏔️ 全国山峰海拔库 ({{peaksTotal}}座)</text>
+          <picker mode="selector" range="{{peakProvinces}}" value="{{peakProvIdx}}" bindchange="onPickPeakProvince">
+            <view class="prov-picker">省份：{{peakProvinces[peakProvIdx]}} ▾</view>
+          </picker>
+        </view>
+        <view class="peak-list">
+          <view
+            wx:for="{{filteredPeaks}}"
+            wx:key="name"
+            class="pk-row"
+            data-idx="{{index}}"
+            bindtap="onSelectPeakFromList"
+          >
+            <text class="pk-name">⛰️ {{item[0]}} <text class="pk-prov">{{item[1]}}</text></text>
+            <text class="pk-elev">{{item[4]}}m</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 微信官方流量主 Banner 广告位（开通流量主填入 unit-id 后自动展示） -->
+      <view wx:if="{{adBannerEnabled && adBannerUnitId}}" class="ad-banner-wrap">
+        <ad unit-id="{{adBannerUnitId}}" ad-intervals="60"></ad>
+      </view>
+
+      <view class="footer-note">数据: Open-Meteo + 和风/彩云 + 腾讯位置服务 + NASA VIIRS + OSM</view>
+    </scroll-view>
+  </view>
+</view>

@@ -1,0 +1,30 @@
+name: Daily China Weather Grid Refresh
+
+on:
+  schedule:
+    # 每天北京时间 06:00 与 18:00 自动刷新全国 206 点前1周实况+后2周预报
+    - cron: '0 22,10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-weather:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Refresh 206-point 22-day China weather grid
+        run: python scripts/refresh_daily_weather.py
+      - name: Commit updated weather grid
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/weather_grid.json miniprogram/data/weather_grid.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(daily): auto-refresh 206-pt 22d China weather grid"
+            git push
+          fi

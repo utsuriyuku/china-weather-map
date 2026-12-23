@@ -1,0 +1,9 @@
+{
+  "name": "weatherProxy",
+  "version": "1.0.0",
+  "description": "混合气象代理云函数：Open-Meteo(3h云数据库缓存) + 可选和风/彩云分钟级降水与预警",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

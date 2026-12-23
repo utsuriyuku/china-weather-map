@@ -1,0 +1,14 @@
+{
+  "triggers": [
+    {
+      "name": "dailyWeatherRefresh",
+      "type": "timer",
+      "config": "0 0 6,18 * * * *"
+    },
+    {
+      "name": "weeklyEcologyAndPhotoRefresh",
+      "type": "timer",
+      "config": "0 0 4 * * 1 *"
+    }
+  ]
+}

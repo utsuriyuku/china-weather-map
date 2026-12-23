@@ -1,0 +1,9 @@
+{
+  "name": "poiSearch",
+  "version": "1.0.0",
+  "description": "腾讯位置服务 POI/村庄/山峰搜索与逆地理编码代理（无 Key 时自动降级 Open-Meteo）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
