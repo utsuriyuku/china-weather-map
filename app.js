@@ -2902,7 +2902,7 @@ async function bootstrap() {
     // Stage 1 (Fast First Paint): ONLY fetch China GeoJSON + Weather Grid (2 files!)
     const [geo, weather] = await Promise.all([
       fetch('./data/china_geo.json').then(r => r.json()),
-      fetch('./data/weather_grid.json').then(r => r.json())
+      fetch('./data/weather_grid.json', { cache: 'no-cache' }).then(r => r.json())
     ]);
 
     CHINA_GEO = geo;
@@ -2941,11 +2941,11 @@ async function bootstrap() {
         state.mapDirty = true;
         if (state.mainTab === 'peaks') renderSidePanel();
       }),
-      fetch('./data/featured_spots.json').then(r => r.json()).then(featured => {
+      fetch('./data/featured_spots.json', { cache: 'no-cache' }).then(r => r.json()).then(featured => {
         FEATURED_SPOTS = featured;
         if (state.mainTab === 'eco') renderSidePanel();
       }),
-      fetch('./data/weekly_live_feed.json').then(r => r.ok ? r.json() : null).then(feed => {
+      fetch('./data/weekly_live_feed.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(feed => {
         if (feed) {
           WEEKLY_FEED = feed;
           if (state.mainTab === 'eco') renderSidePanel();
