@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>中国前1周实况与未来2周气象预报图</title>
 <style>
   :root {
     --bg-deep: #060b14;
     --bg-mid: #0c1424;
-    --panel-bg: rgba(11, 18, 32, 0.82);
-    --panel-bg-strong: rgba(13, 21, 38, 0.92);
+    --panel-bg: rgba(10, 17, 30, 0.84);
+    --panel-bg-strong: rgba(11, 19, 34, 0.94);
     --panel-border: rgba(148, 163, 184, 0.16);
     --panel-border-hi: rgba(148, 163, 184, 0.32);
     --text-main: #f1f5f9;
@@ -21,13 +21,13 @@
     --accent-hot: #ef4444;
     --accent-snow: #e0f2fe;
     --accent-violet: #a78bfa;
-    --radius-lg: 16px;
-    --radius-md: 12px;
+    --radius-lg: 15px;
+    --radius-md: 11px;
     --radius-sm: 8px;
-    --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.55);
+    --shadow-lg: 0 16px 42px rgba(0, 0, 0, 0.55);
   }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     width: 100%; height: 100%;
     overflow: hidden;
@@ -36,12 +36,14 @@
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
     user-select: none;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
   }
 
   .app {
     position: relative;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     overflow: hidden;
   }
@@ -50,6 +52,7 @@
   .map-stage {
     position: relative;
     flex: 1;
+    min-width: 0;
     height: 100%;
     overflow: hidden;
     cursor: grab;
@@ -62,87 +65,97 @@
     width: 100%;
     height: 100%;
     display: block;
+    touch-action: none;
   }
 
-  /* Top Floating Header */
+  /* Unified Top Header Bar — Zero Overlap on Every Screen Width */
   .top-bar {
     position: absolute;
-    top: 14px;
-    left: 16px;
-    right: 16px;
+    top: 0;
+    left: 0;
+    right: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    pointer-events: none;
-    z-index: 20;
-    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    background: linear-gradient(180deg, rgba(6, 11, 20, 0.92) 0%, rgba(8, 15, 28, 0.76) 78%, rgba(8, 15, 28, 0) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 22;
+    pointer-events: auto;
   }
 
   .brand-card {
-    pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 9px 14px;
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    border-radius: var(--radius-lg);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: var(--shadow-lg);
+    gap: 9px;
+    min-width: 0;
+    flex-shrink: 1;
   }
   .brand-badge {
-    width: 36px; height: 36px;
-    border-radius: 10px;
+    width: 32px; height: 32px;
+    border-radius: 9px;
     background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
     display: grid;
     place-items: center;
-    font-size: 18px;
-    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+    font-size: 16px;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
     flex-shrink: 0;
   }
+  .brand-text { min-width: 0; }
   .brand-title {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
-    letter-spacing: 0.3px;
-    line-height: 1.25;
+    letter-spacing: 0.2px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .brand-sub {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--text-sub);
-    margin-top: 2px;
+    margin-top: 1px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Mode Switcher Pills */
   .mode-bar {
-    pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 5px;
+    gap: 3px;
+    padding: 4px;
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
     border-radius: 999px;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    flex-shrink: 1;
   }
+  .mode-bar::-webkit-scrollbar { display: none; }
   .mode-btn {
     border: none;
     background: transparent;
     color: var(--text-sub);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
-    padding: 7px 13px;
+    padding: 6px 11px;
     border-radius: 999px;
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     transition: all 0.2s ease;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .mode-btn:hover {
     color: var(--text-main);
@@ -150,52 +163,98 @@
   }
   .mode-btn.active {
     color: #fff;
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.9), rgba(59, 130, 246, 0.9));
-    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.32);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(59, 130, 246, 0.92));
+    box-shadow: 0 3px 12px rgba(56, 189, 248, 0.35);
   }
   .mode-btn[data-mode="rain"].active {
     background: linear-gradient(135deg, #0284c7, #6366f1);
-    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    box-shadow: 0 3px 12px rgba(99, 102, 241, 0.35);
   }
   .mode-btn[data-mode="snow"].active {
     background: linear-gradient(135deg, #38bdf8, #a78bfa);
-    box-shadow: 0 4px 14px rgba(167, 139, 250, 0.35);
+    box-shadow: 0 3px 12px rgba(167, 139, 250, 0.35);
   }
   .mode-btn[data-mode="temp"].active {
     background: linear-gradient(135deg, #f97316, #ef4444);
-    box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35);
+    box-shadow: 0 3px 12px rgba(249, 115, 22, 0.35);
   }
   .mode-btn[data-mode="delta"].active {
     background: linear-gradient(135deg, #06b6d4, #ec4899);
-    box-shadow: 0 4px 14px rgba(236, 72, 153, 0.32);
+    box-shadow: 0 3px 12px rgba(236, 72, 153, 0.32);
   }
 
-  /* Secondary Floating Controls (Left Side) */
+  /* Header Right Action Buttons (Always visible!) */
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .hdr-btn {
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--text-main);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+  .hdr-btn:hover { background: rgba(30, 41, 59, 0.92); border-color: var(--panel-border-hi); }
+  .hdr-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #e0f2fe;
+  }
+  .hdr-btn.accent {
+    border-color: rgba(56, 189, 248, 0.36);
+    background: rgba(56, 189, 248, 0.12);
+    color: #bae6fd;
+  }
+  .hdr-btn.accent:hover { background: rgba(56, 189, 248, 0.24); color: #fff; }
+  .hdr-btn:disabled { opacity: 0.55; cursor: wait; }
+
+  /* Secondary Floating Layer Controls (Left Side / Popover on Narrow & Mobile) */
   .left-controls {
     position: absolute;
-    top: 78px;
-    left: 16px;
+    top: 64px;
+    left: 14px;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    z-index: 18;
+    z-index: 21;
     pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    width: 186px;
   }
+  .left-controls.hidden {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none !important;
+    visibility: hidden;
+  }
+  .left-controls.hidden .control-group { pointer-events: none; }
   .control-group {
     pointer-events: auto;
-    background: var(--panel-bg);
+    background: var(--panel-bg-strong);
     border: 1px solid var(--panel-border);
     border-radius: var(--radius-md);
     padding: 8px 10px;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     box-shadow: var(--shadow-lg);
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
   .control-label {
-    font-size: 10.5px;
+    font-size: 10px;
     color: var(--text-dim);
     text-transform: uppercase;
     letter-spacing: 0.7px;
@@ -203,8 +262,8 @@
   }
   .seg-row {
     display: flex;
-    gap: 4px;
-    background: rgba(15, 23, 42, 0.75);
+    gap: 3px;
+    background: rgba(15, 23, 42, 0.8);
     padding: 3px;
     border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.1);
@@ -214,9 +273,9 @@
     border: none;
     background: transparent;
     color: var(--text-sub);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 4px 8px;
+    padding: 4px 6px;
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s;
@@ -238,8 +297,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    font-size: 12px;
+    gap: 10px;
+    font-size: 11.5px;
     color: var(--text-sub);
     cursor: pointer;
     padding: 2px 0;
@@ -271,13 +330,13 @@
     background: #fff;
   }
 
-  /* Zoom Controls & Legend */
+  /* Bottom Left: Compact Row of Zoom & Legend */
   .map-bottom-left {
     position: absolute;
-    left: 16px;
-    bottom: 92px;
+    left: 14px;
+    bottom: 84px;
     display: flex;
-    flex-direction: column;
+    align-items: flex-end;
     gap: 8px;
     z-index: 18;
     pointer-events: none;
@@ -285,20 +344,21 @@
   .zoom-stack {
     pointer-events: auto;
     display: flex;
-    gap: 4px;
+    gap: 2px;
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
     border-radius: 10px;
     padding: 4px;
     backdrop-filter: blur(14px);
     width: fit-content;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   }
   .icon-btn {
-    width: 30px; height: 30px;
+    width: 28px; height: 28px;
     border: none;
     background: transparent;
     color: var(--text-main);
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
     border-radius: 7px;
     cursor: pointer;
@@ -313,23 +373,24 @@
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
     border-radius: var(--radius-md);
-    padding: 9px 12px;
+    padding: 7px 11px;
     backdrop-filter: blur(16px);
-    box-shadow: var(--shadow-lg);
-    min-width: 248px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    min-width: 218px;
   }
   .legend-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--text-main);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
+    gap: 8px;
   }
-  .legend-unit { color: var(--text-sub); font-weight: 500; font-size: 11px; }
+  .legend-unit { color: var(--text-sub); font-weight: 500; font-size: 10.5px; }
   .legend-bar {
-    height: 10px;
+    height: 8px;
     border-radius: 999px;
     width: 100%;
     border: 1px solid rgba(255, 255, 255, 0.12);
@@ -337,43 +398,86 @@
   .legend-ticks {
     display: flex;
     justify-content: space-between;
-    font-size: 10.5px;
+    font-size: 10px;
     color: var(--text-sub);
-    margin-top: 4px;
+    margin-top: 3px;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Bottom 14-Day Timeline Bar */
+  /* Mobile Quick Region Peek Card (shown above timeline on mobile tap) */
+  .mobile-peek {
+    display: none;
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 76px;
+    z-index: 21;
+    background: rgba(9, 16, 30, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 13px;
+    padding: 9px 12px;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-peek.visible { display: flex; }
+  .peek-info { min-width: 0; }
+  .peek-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .peek-sub { font-size: 11px; color: var(--text-sub); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .peek-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .peek-open-btn {
+    border: none;
+    background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .peek-close-btn {
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.06);
+    color: var(--text-sub);
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+
+  /* Bottom 22-Day Timeline Bar */
   .timeline-bar {
     position: absolute;
-    left: 16px;
-    right: 16px;
-    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
     background: var(--panel-bg-strong);
     border: 1px solid var(--panel-border);
     border-radius: var(--radius-lg);
-    padding: 10px 14px;
+    padding: 8px 12px;
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     box-shadow: var(--shadow-lg);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     z-index: 20;
   }
   .play-controls {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     flex-shrink: 0;
   }
   .play-btn {
-    width: 36px; height: 36px;
+    width: 34px; height: 34px;
     border: none;
     border-radius: 50%;
     background: linear-gradient(135deg, #0ea5e9, #3b82f6);
     color: #fff;
-    font-size: 14px;
+    font-size: 13px;
     cursor: pointer;
     display: grid;
     place-items: center;
@@ -382,7 +486,7 @@
   }
   .play-btn:hover { transform: scale(1.06); filter: brightness(1.08); }
   .step-btn {
-    width: 28px; height: 28px;
+    width: 26px; height: 26px;
     border: 1px solid var(--panel-border);
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.04);
@@ -390,7 +494,7 @@
     cursor: pointer;
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: 11px;
     transition: all 0.15s;
   }
   .step-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
@@ -400,20 +504,22 @@
     color: var(--text-sub);
     font-size: 11px;
     font-weight: 600;
-    padding: 5px 8px;
+    padding: 5px 7px;
     border-radius: 7px;
     cursor: pointer;
-    min-width: 40px;
+    min-width: 38px;
     text-align: center;
   }
   .speed-pill:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 
   .days-strip {
     flex: 1;
+    min-width: 0;
     display: flex;
     gap: 4px;
     align-items: stretch;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
     padding-bottom: 2px;
@@ -430,7 +536,7 @@
     border: 1px solid transparent;
     background: rgba(255, 255, 255, 0.03);
     border-radius: 9px;
-    padding: 5px 3px 6px;
+    padding: 4px 3px 5px;
     cursor: pointer;
     text-align: center;
     transition: all 0.15s;
@@ -457,13 +563,8 @@
     color: #fff;
     box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
   }
-  .day-tag-today {
-    color: #fde047 !important;
-    font-weight: 700;
-  }
-  .day-tag-fc {
-    color: #7dd3fc;
-  }
+  .day-tag-today { color: #fde047 !important; font-weight: 700; }
+  .day-tag-fc { color: #7dd3fc; }
   .today-divider {
     width: 1px;
     background: linear-gradient(180deg, transparent, rgba(250, 204, 21, 0.7), transparent);
@@ -471,7 +572,7 @@
     flex-shrink: 0;
   }
   .day-date {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -489,18 +590,34 @@
   .dot-rain { width: 5px; height: 5px; border-radius: 50%; background: #38bdf8; }
   .dot-snow { width: 5px; height: 5px; border-radius: 50%; background: #e2e8f0; box-shadow: 0 0 4px #fff; }
 
-  /* Right Side Inspector Drawer */
+  /* Drawer Backdrop (Narrow Desktop & Mobile) */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 14, 0.55);
+    backdrop-filter: blur(2px);
+    z-index: 29;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .drawer-backdrop.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Right Side Inspector Drawer (Desktop) / Overlay Drawer (Medium) / Bottom Sheet (Mobile) */
   .side-panel {
-    width: 376px;
+    width: 368px;
     height: 100%;
-    background: rgba(9, 15, 28, 0.92);
+    background: rgba(9, 15, 28, 0.95);
     border-left: 1px solid var(--panel-border);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
     display: flex;
     flex-direction: column;
-    z-index: 25;
-    transition: width 0.25s ease, transform 0.25s ease;
+    z-index: 30;
+    transition: width 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     flex-shrink: 0;
   }
   .side-panel.collapsed {
@@ -508,37 +625,40 @@
     border-left: none;
     overflow: hidden;
   }
-
-  .panel-toggle-btn {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    z-index: 26;
-    border: 1px solid var(--panel-border);
-    background: var(--panel-bg-strong);
-    color: var(--text-main);
-    border-radius: 10px;
-    padding: 7px 11px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    backdrop-filter: blur(14px);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    box-shadow: var(--shadow-lg);
+  .sheet-handle {
+    display: none;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    margin: 8px auto 2px;
+    flex-shrink: 0;
   }
-  .panel-toggle-btn:hover { background: rgba(30, 41, 59, 0.95); }
+  .drawer-close-btn {
+    display: none;
+    border: 1px solid var(--panel-border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-sub);
+    font-size: 12px;
+    font-weight: 700;
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .drawer-close-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
 
   .side-scroll {
     flex: 1;
     overflow-y: auto;
-    padding: 16px;
+    -webkit-overflow-scrolling: touch;
+    padding: 13px 14px 18px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 11px;
   }
-  .side-scroll::-webkit-scrollbar { width: 6px; }
+  .side-scroll::-webkit-scrollbar { width: 5px; }
   .side-scroll::-webkit-scrollbar-thumb {
     background: rgba(148, 163, 184, 0.22);
     border-radius: 999px;
@@ -550,25 +670,31 @@
     justify-content: space-between;
     gap: 8px;
   }
+  .inspector-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
   .region-title {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 800;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
   .region-meta {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--text-sub);
-    margin-top: 3px;
+    margin-top: 2px;
   }
   .pill-action {
     border: 1px solid var(--panel-border);
     background: rgba(255, 255, 255, 0.05);
     color: var(--text-sub);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 5px 10px;
+    padding: 5px 9px;
     border-radius: 8px;
     cursor: pointer;
     white-space: nowrap;
@@ -601,30 +727,30 @@
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    gap: 7px;
   }
   .kpi-card {
     background: rgba(15, 23, 42, 0.72);
     border: 1px solid rgba(148, 163, 184, 0.12);
     border-radius: var(--radius-md);
-    padding: 10px 11px;
+    padding: 8px 10px;
   }
   .kpi-label {
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-sub);
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
   .kpi-val {
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 800;
-    margin-top: 4px;
+    margin-top: 3px;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.3px;
   }
   .kpi-sub {
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-dim);
     margin-top: 2px;
     font-variant-numeric: tabular-nums;
@@ -635,28 +761,31 @@
     background: rgba(15, 23, 42, 0.68);
     border: 1px solid rgba(148, 163, 184, 0.12);
     border-radius: var(--radius-md);
-    padding: 12px;
+    padding: 10px 11px;
   }
   .card-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
+    gap: 6px;
   }
   .card-title {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-main);
+    white-space: nowrap;
   }
   .card-legend {
     display: flex;
-    gap: 8px;
-    font-size: 10.5px;
+    gap: 7px;
+    font-size: 10px;
     color: var(--text-sub);
+    white-space: nowrap;
   }
   .lg-dot {
     display: inline-block;
-    width: 7px; height: 7px;
+    width: 6px; height: 6px;
     border-radius: 50%;
     margin-right: 3px;
     vertical-align: middle;
@@ -668,14 +797,14 @@
     overflow: visible;
   }
 
-  /* Tabs for Rankings / 14-day table */
+  /* Tabs for Rankings / 22-day table */
   .tab-row {
     display: flex;
     gap: 4px;
     background: rgba(7, 12, 22, 0.7);
     padding: 3px;
     border-radius: 9px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .tab-btn {
     flex: 1;
@@ -697,14 +826,14 @@
   .rank-list {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
   }
   .rank-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 9px;
-    border-radius: 9px;
+    padding: 6px 8px;
+    border-radius: 8px;
     background: rgba(255, 255, 255, 0.025);
     border: 1px solid transparent;
     cursor: pointer;
@@ -718,12 +847,12 @@
   .rank-left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
   }
   .rank-badge {
-    width: 20px; height: 20px;
-    border-radius: 6px;
-    font-size: 10.5px;
+    width: 19px; height: 19px;
+    border-radius: 5px;
+    font-size: 10px;
     font-weight: 700;
     display: grid;
     place-items: center;
@@ -766,7 +895,7 @@
     font-weight: 600;
   }
 
-  /* Floating Hover Tooltip */
+  /* Floating Hover Tooltip (Desktop hover only) */
   .tooltip {
     position: fixed;
     pointer-events: none;
@@ -842,14 +971,122 @@
   .refresh-btn:hover { background: rgba(56, 189, 248, 0.22); color: #fff; }
   .refresh-btn:disabled { opacity: 0.55; cursor: wait; }
 
-  @media (max-width: 1180px) {
-    .mode-bar { gap: 2px; padding: 4px; }
+  /* ========== Medium / Built-in Browser (<= 1239px) ========== */
+  @media (max-width: 1239px) {
+    .brand-sub { display: none; }
     .mode-btn { padding: 6px 9px; font-size: 11.5px; }
-    .brand-card { padding: 7px 10px; }
+    .hdr-btn { padding: 6px 8px; font-size: 11.5px; }
+    .side-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(376px, 90vw);
+      box-shadow: -16px 0 42px rgba(0, 0, 0, 0.72);
+      transform: translateX(0);
+    }
+    .side-panel.collapsed {
+      width: min(376px, 90vw);
+      transform: translateX(104%);
+      pointer-events: none;
+    }
+    .drawer-close-btn { display: grid; }
+  }
+
+  /* ========== Tablet / Compact Header (<= 940px) ========== */
+  @media (max-width: 940px) {
+    .top-bar {
+      flex-wrap: wrap;
+      row-gap: 7px;
+      padding: 8px 10px 6px;
+    }
+    .mode-bar {
+      order: 3;
+      flex: 1 0 100%;
+      justify-content: space-between;
+    }
+    .mode-btn { flex: 1 0 auto; justify-content: center; }
+    .left-controls { top: 102px; left: 10px; }
+  }
+
+  /* ========== Mobile Portrait (<= 768px) ========== */
+  @media (max-width: 768px) {
+    .brand-badge { width: 28px; height: 28px; font-size: 14px; border-radius: 8px; }
     .brand-title { font-size: 13.5px; }
-    .side-panel { position: absolute; right: 0; top: 0; bottom: 0; box-shadow: -12px 0 36px rgba(0,0,0,0.65); }
-    .day-chip { flex: 1 0 40px; min-width: 40px; }
-    .day-week { display: none; }
+    .hdr-btn { padding: 5px 8px; font-size: 11.5px; border-radius: 8px; }
+    .hdr-label-full { display: none; }
+    .mode-bar { padding: 3px; gap: 2px; }
+    .mode-btn { padding: 5px 8px; font-size: 11.5px; }
+    .mode-btn .m-long { display: none; }
+
+    .left-controls {
+      top: 96px;
+      right: 10px;
+      left: auto;
+      width: min(230px, calc(100vw - 20px));
+    }
+
+    .map-bottom-left {
+      left: 10px;
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .zoom-stack { padding: 3px; }
+    .icon-btn { width: 26px; height: 26px; font-size: 13px; }
+    .legend-card {
+      min-width: 174px;
+      max-width: calc(100vw - 104px);
+      padding: 6px 9px;
+    }
+    .legend-head { font-size: 10px; margin-bottom: 4px; }
+    .legend-ticks { font-size: 9px; }
+
+    .mobile-peek {
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .timeline-bar {
+      left: 8px;
+      right: 8px;
+      bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+      padding: 6px 8px;
+      gap: 6px;
+      border-radius: 14px;
+    }
+    .step-btn, #speedBtn { display: none; }
+    .play-btn { width: 32px; height: 32px; font-size: 12px; }
+    .speed-pill { padding: 5px 7px; font-size: 11px; min-width: 34px; }
+    .day-chip { flex: 0 0 44px; min-width: 44px; padding: 4px 2px; border-radius: 8px; }
+    .day-date { font-size: 10.5px; }
+    .day-week { font-size: 9px; }
+
+    /* Transform Right Drawer into Native Mobile Bottom Sheet */
+    .side-panel {
+      top: auto;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100vw !important;
+      height: 76dvh;
+      max-height: calc(100dvh - 54px);
+      border-left: none;
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 20px 20px 0 0;
+      box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.78);
+      transform: translateY(0);
+    }
+    .side-panel.collapsed {
+      width: 100vw !important;
+      transform: translateY(105%);
+      pointer-events: none;
+    }
+    .sheet-handle { display: block; }
+    .side-scroll {
+      padding: 6px 14px calc(20px + env(safe-area-inset-bottom, 0px));
+    }
+    .tooltip { display: none !important; }
   }
 </style>
 </head>
@@ -859,30 +1096,33 @@
   <div class="map-stage" id="mapStage">
     <canvas id="mapCanvas"></canvas>
 
-    <!-- Top Bar: Brand + Mode Switcher -->
-    <div class="top-bar">
+    <!-- Unified Top Bar: Brand + 5 Modes + Always-Visible Actions -->
+    <header class="top-bar" id="topBar">
       <div class="brand-card">
         <div class="brand-badge">🌦️</div>
-        <div>
-          <div class="brand-title">中国气象趋势图 · 前1周实况 + 后2周预报</div>
-          <div class="brand-sub" id="dateRangeSubtitle">2026-12-16 至 2027-01-06 · 66个核心气象站实况与预报</div>
+        <div class="brand-text">
+          <div class="brand-title">中国气象趋势图</div>
+          <div class="brand-sub" id="dateRangeSubtitle">2026-12-16 至 2027-01-06 · 前1周实况 + 后2周预报</div>
         </div>
       </div>
 
       <div class="mode-bar" id="modeBar">
-        <button class="mode-btn active" data-mode="all"><span>🌤️</span>综合天气</button>
-        <button class="mode-btn" data-mode="temp"><span>🌡️</span>气温分布</button>
-        <button class="mode-btn" data-mode="rain"><span>🌧️</span>降雨模式</button>
-        <button class="mode-btn" data-mode="snow"><span>❄️</span>降雪模式</button>
+        <button class="mode-btn active" data-mode="all"><span>🌤️</span>综合<span class="m-long">天气</span></button>
+        <button class="mode-btn" data-mode="temp"><span>🌡️</span>气温<span class="m-long">分布</span></button>
+        <button class="mode-btn" data-mode="rain"><span>🌧️</span>降雨<span class="m-long">模式</span></button>
+        <button class="mode-btn" data-mode="snow"><span>❄️</span>降雪<span class="m-long">模式</span></button>
         <button class="mode-btn" data-mode="delta"><span>📉</span>24h变温</button>
       </div>
 
-      <!-- Spacer so panel toggle doesn't overlap on narrow viewports -->
-      <div style="width: 100px;"></div>
-    </div>
+      <div class="header-actions">
+        <button class="hdr-btn accent" id="topRefreshBtn" title="联网拉取最新前1周实况与后2周预报数据">🔄<span class="hdr-label-full"> 实时更新</span></button>
+        <button class="hdr-btn" id="layerToggleBtn" title="图层与显示设置">⚙️<span class="hdr-label-full"> 图层</span></button>
+        <button class="hdr-btn" id="panelToggleBtn" title="展开/收起趋势与排行面板">📊 趋势</button>
+      </div>
+    </header>
 
-    <!-- Left Floating Controls -->
-    <div class="left-controls">
+    <!-- Floating Layer Controls (Left on wide desktop; Popover on narrow/mobile) -->
+    <div class="left-controls" id="leftControls">
       <div class="control-group" id="tempMetricGroup">
         <div class="control-label">气温指标</div>
         <div class="seg-row" id="tempMetricSeg">
@@ -916,7 +1156,7 @@
     </div>
 
     <!-- Bottom Left: Zoom & Color Legend -->
-    <div class="map-bottom-left">
+    <div class="map-bottom-left" id="mapBottomLeft">
       <div class="zoom-stack">
         <button class="icon-btn" id="zoomInBtn" title="放大">＋</button>
         <button class="icon-btn" id="zoomOutBtn" title="缩小">－</button>
@@ -933,8 +1173,20 @@
       </div>
     </div>
 
+    <!-- Mobile Quick Region Peek Card -->
+    <div class="mobile-peek" id="mobilePeek">
+      <div class="peek-info">
+        <div class="peek-title" id="peekTitle">📍 武汉 · 阴天</div>
+        <div class="peek-sub" id="peekSub">均温 7°C · 高/低 9°/4° · 降雨 0.0mm</div>
+      </div>
+      <div class="peek-actions">
+        <button class="peek-open-btn" id="peekOpenBtn">22天趋势 ↑</button>
+        <button class="peek-close-btn" id="peekCloseBtn" aria-label="关闭">✕</button>
+      </div>
+    </div>
+
     <!-- Bottom 22-Day Timeline (Past 7d + Today + Forecast 14d) -->
-    <div class="timeline-bar">
+    <div class="timeline-bar" id="timelineBar">
       <div class="play-controls">
         <button class="step-btn" id="prevDayBtn" title="前一天">◀</button>
         <button class="play-btn" id="playBtn" title="播放/暂停趋势演变动画">▶</button>
@@ -944,20 +1196,24 @@
       </div>
       <div class="days-strip" id="daysStrip"></div>
     </div>
-
-    <!-- Panel Toggle Button -->
-    <button class="panel-toggle-btn" id="panelToggleBtn">📊 趋势面板</button>
   </div>
 
-  <!-- Right Side Inspector Panel -->
+  <!-- Overlay Backdrop for Narrow/Mobile Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- Right Side Inspector Panel (Desktop) / Bottom Sheet (Mobile Portrait) -->
   <aside class="side-panel" id="sidePanel">
+    <div class="sheet-handle" id="sheetHandle"></div>
     <div class="side-scroll">
       <div class="inspector-head">
         <div>
           <div class="region-title" id="regionTitle">🗺️ 全国综合概览</div>
-          <div class="region-meta" id="regionMeta">2026-12-21 · 点击地图任意省份或城市查看详情</div>
+          <div class="region-meta" id="regionMeta">2026-12-23 · 点击地图任意省份或城市查看详情</div>
         </div>
-        <button class="pill-action" id="resetNationBtn" style="display:none;">返回全国</button>
+        <div class="inspector-head-actions">
+          <button class="pill-action" id="resetNationBtn" style="display:none;">返回全国</button>
+          <button class="drawer-close-btn" id="drawerCloseBtn" title="收起面板">✕</button>
+        </div>
       </div>
 
       <div class="search-box">
@@ -1376,10 +1632,13 @@ precomputeIDW();
 let viewW = 1200, viewH = 800, dpr = 1;
 let baseScale = 1, baseOffX = 0, baseOffY = 0;
 
+function isMobilePortrait() { return window.innerWidth <= 768; }
+function isOverlayDrawer() { return window.innerWidth <= 1239; }
+
 function updateViewportMetrics() {
   const rect = document.getElementById('mapStage').getBoundingClientRect();
-  viewW = Math.max(320, rect.width);
-  viewH = Math.max(320, rect.height);
+  viewW = Math.max(300, rect.width);
+  viewH = Math.max(300, rect.height);
   dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = Math.round(viewW * dpr);
@@ -1387,15 +1646,21 @@ function updateViewportMetrics() {
   mapCache.width = canvas.width;
   mapCache.height = canvas.height;
 
+  const topBarEl = document.getElementById('topBar');
+  const tlEl = document.getElementById('timelineBar');
+  const lcEl = document.getElementById('leftControls');
+  const hdrH = topBarEl ? topBarEl.offsetHeight : 64;
+  const tlH = tlEl ? tlEl.offsetHeight : 76;
+  const leftDocked = lcEl && !lcEl.classList.contains('hidden') && window.innerWidth >= 1160;
+
   const mapW = MAIN_BOUNDS.maxX - MAIN_BOUNDS.minX;
   const mapH = MAIN_BOUNDS.maxY - MAIN_BOUNDS.minY;
-  // Leave comfortable padding for top bar, left controls, and bottom timeline
-  const padL = viewW > 760 ? 155 : 28;
-  const padR = 34;
-  const padT = 82;
-  const padB = 104;
-  const availW = Math.max(200, viewW - padL - padR);
-  const availH = Math.max(200, viewH - padT - padB);
+  const padL = leftDocked ? 204 : (viewW <= 768 ? 10 : 24);
+  const padR = viewW <= 768 ? 10 : 28;
+  const padT = hdrH + (viewW <= 768 ? 44 : 26);
+  const padB = tlH + (viewW <= 768 ? 94 : 66);
+  const availW = Math.max(180, viewW - padL - padR);
+  const availH = Math.max(180, viewH - padT - padB);
 
   baseScale = Math.min(availW / mapW, availH / mapH);
   baseOffX = padL + (availW - mapW * baseScale) * 0.5 - MAIN_BOUNDS.minX * baseScale;
@@ -1742,11 +2007,17 @@ function drawWeatherParticles(c, dt) {
 }
 
 // ==================== SOUTH CHINA SEA INSET (南海诸岛) ====================
+function getInsetRect() {
+  const mobile = viewW <= 768;
+  const boxW = mobile ? 74 : (viewW > 960 ? 96 : 82);
+  const boxH = mobile ? 94 : (viewW > 960 ? 120 : 104);
+  const x = viewW - boxW - (mobile ? 10 : 16);
+  const y = viewH - boxH - (mobile ? 76 : 84);
+  return { x, y, boxW, boxH };
+}
+
 function drawSouthChinaSeaInset(c) {
-  const boxW = viewW > 820 ? 104 : 84;
-  const boxH = viewW > 820 ? 132 : 106;
-  const x = viewW - boxW - 18;
-  const y = viewH - boxH - 94;
+  const { x, y, boxW, boxH } = getInsetRect();
 
   c.save();
   // Frame background
@@ -1904,11 +2175,18 @@ function drawMiniWxIcon(c, kind, cx, cy) {
 
 function drawStationsAndLabels(c) {
   const sts = WEATHER_DATA.stations;
-  // Reserve top-right date watermark area and South China Sea inset so no label ever collides with HUD
+  const topBarEl = document.getElementById('topBar');
+  const hdrH = topBarEl ? topBarEl.offsetHeight : 62;
+  const inset = getInsetRect();
+  const mobile = viewW <= 768;
+  const leftDocked = !document.getElementById('leftControls').classList.contains('hidden') && window.innerWidth >= 1160;
+  // Reserve date watermark, South China Sea inset, and bottom-left legend so no label collides with HUD
   const placedBoxes = [
-    [viewW - 210, 62, viewW - 8, 126],
-    [viewW - 130, viewH - 235, viewW - 10, viewH - 88]
+    [viewW - 210, hdrH + 2, viewW - 6, hdrH + 58],
+    [inset.x - 6, inset.y - 6, inset.x + inset.boxW + 6, inset.y + inset.boxH + 6],
+    [0, viewH - 155, mobile ? 205 : 350, viewH]
   ];
+  if (leftDocked) placedBoxes.push([0, hdrH, 206, hdrH + 230]);
   const dIdx = Math.round(state.dayPos);
 
   // Draw dots for all stations first
@@ -1959,8 +2237,13 @@ function drawStationsAndLabels(c) {
     return { st, idx, prio };
   }).sort((a, b) => b.prio - a.prio);
 
-  c.font = '600 11px -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI Emoji", sans-serif';
+  c.font = mobile
+    ? '600 10px -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI Emoji", sans-serif'
+    : '600 11px -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI Emoji", sans-serif';
   c.textBaseline = 'middle';
+  const minLabelX = leftDocked ? 14 : 8;
+  const minLabelY = hdrH + 14;
+  const maxLabelY = viewH - (mobile ? 82 : 90);
 
   for (const item of order) {
     const { st, idx } = item;
@@ -1968,7 +2251,7 @@ function drawStationsAndLabels(c) {
     if (state.zoom < 1.35 && !PRIORITY_CITIES.has(st.id) && item.prio < 80) continue;
 
     const [sx, sy] = albersToScreen(stationAlbers[idx].ax, stationAlbers[idx].ay);
-    if (sx < 140 || sx > viewW - 24 || sy < 72 || sy > viewH - 96) continue;
+    if (sx < minLabelX || sx > viewW - 16 || sy < minLabelY || sy > maxLabelY) continue;
 
     const val = getStationActiveMetric(st, state.dayPos);
     let badgeText = '';
@@ -1988,19 +2271,19 @@ function drawStationsAndLabels(c) {
     }
 
     const labelText = `${st.city} ${badgeText}`;
-    const iconSlot = wxKind ? 13 : 0;
+    const iconSlot = wxKind ? (mobile ? 11 : 13) : 0;
     const tw = c.measureText(labelText).width;
-    const bw = tw + 10 + iconSlot, bh = 18;
+    const bw = tw + (mobile ? 8 : 10) + iconSlot, bh = mobile ? 16 : 18;
     const by = sy - bh / 2;
 
     // Try placing right of dot first; if blocked (e.g. near watermark), try left of dot
     const candidates = [sx + 6, sx - bw - 6];
     let bx = null;
     for (const candX of candidates) {
-      if (candX < 135 || candX + bw > viewW - 12) continue;
+      if (candX < minLabelX || candX + bw > viewW - 8) continue;
       let collides = false;
       for (const b of placedBoxes) {
-        if (candX < b[2] + 4 && candX + bw > b[0] - 4 && by < b[3] + 3 && by + bh > b[1] - 3) {
+        if (candX < b[2] + (mobile ? 6 : 4) && candX + bw > b[0] - (mobile ? 6 : 4) && by < b[3] + (mobile ? 5 : 3) && by + bh > b[1] - (mobile ? 5 : 3)) {
           collides = true;
           break;
         }
@@ -2089,7 +2372,10 @@ function renderFrame(now) {
   // Standard South China Sea Inset
   drawSouthChinaSeaInset(ctx);
 
-  // Floating Active Date Watermark on top-right of map canvas
+  // Floating Active Date Watermark cleanly positioned below actual header height
+  const topBarEl = document.getElementById('topBar');
+  const hdrH = topBarEl ? topBarEl.offsetHeight : 58;
+  const mobile = viewW <= 768;
   const dIdx = Math.min(WEATHER_DATA.dates.length - 1, Math.round(state.dayPos));
   const curDate = WEATHER_DATA.dates[dIdx];
   const wd = WEEKDAYS[new Date(curDate + 'T12:00:00').getDay()];
@@ -2100,12 +2386,16 @@ function renderFrame(now) {
   ctx.save();
   ctx.textAlign = 'right';
   ctx.fillStyle = relDiff > 0 ? '#7dd3fc' : (relDiff === 0 ? '#fde047' : 'rgba(241, 245, 249, 0.92)');
-  ctx.font = '800 22px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(curDate, viewW - 22, 92);
+  ctx.font = mobile
+    ? '800 18px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif'
+    : '800 22px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(curDate, viewW - (mobile ? 12 : 18), hdrH + (mobile ? 22 : 28));
   ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
-  ctx.font = '600 12px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.font = mobile
+    ? '600 10.5px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif'
+    : '600 12px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   const modeNames = { all: '综合气象', temp: '气温分布', rain: '降雨雷达', snow: '降雪分布', delta: '24h变温' };
-  ctx.fillText(`${wd} · ${phaseLabel} · ${modeNames[state.mode]}`, viewW - 22, 111);
+  ctx.fillText(`${wd} · ${phaseLabel} · ${modeNames[state.mode]}`, viewW - (mobile ? 12 : 18), hdrH + (mobile ? 38 : 46));
   ctx.restore();
 
   ctx.restore();
@@ -2142,8 +2432,8 @@ function hitTestProvince(ax, ay) {
   return null;
 }
 
-function hitTestStation(sx, sy) {
-  let best = null, bestD = 15 * 15;
+function hitTestStation(sx, sy, radius = 15) {
+  let best = null, bestD = radius * radius;
   for (let i = 0; i < WEATHER_DATA.stations.length; i++) {
     const [px, py] = albersToScreen(stationAlbers[i].ax, stationAlbers[i].ay);
     const d2 = (sx - px) ** 2 + (sy - py) ** 2;
@@ -2288,11 +2578,12 @@ window.addEventListener('mouseup', e => {
     if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
       const st = hitTestStation(sx, sy);
       if (st) {
-        selectRegion('station', st.id);
+        selectRegion('station', st.id, true);
       } else {
         const [ax, ay] = screenToAlbers(sx, sy);
         const prov = hitTestProvince(ax, ay);
-        if (prov) selectRegion('province', prov.adcode);
+        if (prov) selectRegion('province', prov.adcode, true);
+        else if (window.innerWidth < 1160) setLayerPopover(false);
       }
     }
   }
@@ -2311,6 +2602,76 @@ canvas.addEventListener('wheel', e => {
   state.zoom = newZoom;
   state.mapDirty = true;
 }, { passive: false });
+
+// Full Multi-Touch Support (1-finger pan, 2-finger pinch zoom, tap to inspect)
+let touchMode = null; // 'pan' | 'pinch'
+let touchMoved = false;
+let tStartX = 0, tStartY = 0, tPanX = 0, tPanY = 0;
+let pinchStartDist = 0, pinchStartZoom = 1, pinchMidX = 0, pinchMidY = 0, pinchStartPanX = 0, pinchStartPanY = 0;
+
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    touchMode = 'pan';
+    touchMoved = false;
+    tStartX = e.touches[0].clientX;
+    tStartY = e.touches[0].clientY;
+    tPanX = state.panX;
+    tPanY = state.panY;
+  } else if (e.touches.length >= 2) {
+    touchMode = 'pinch';
+    touchMoved = true;
+    const t0 = e.touches[0], t1 = e.touches[1];
+    pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+    pinchStartZoom = state.zoom;
+    const rect = canvas.getBoundingClientRect();
+    pinchMidX = (t0.clientX + t1.clientX) * 0.5 - rect.left - viewW * 0.5;
+    pinchMidY = (t0.clientY + t1.clientY) * 0.5 - rect.top - viewH * 0.5;
+    pinchStartPanX = state.panX;
+    pinchStartPanY = state.panY;
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (touchMode === 'pan' && e.touches.length === 1) {
+    const dx = e.touches[0].clientX - tStartX;
+    const dy = e.touches[0].clientY - tStartY;
+    if (Math.hypot(dx, dy) > 6) touchMoved = true;
+    state.panX = tPanX + dx;
+    state.panY = tPanY + dy;
+    state.mapDirty = true;
+  } else if (touchMode === 'pinch' && e.touches.length >= 2) {
+    const t0 = e.touches[0], t1 = e.touches[1];
+    const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+    const newZoom = clamp(pinchStartZoom * (dist / pinchStartDist), 0.85, 5.5);
+    const ratio = newZoom / pinchStartZoom;
+    state.panX = pinchMidX - (pinchMidX - pinchStartPanX) * ratio;
+    state.panY = pinchMidY - (pinchMidY - pinchStartPanY) * ratio;
+    state.zoom = newZoom;
+    state.mapDirty = true;
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  if (touchMode === 'pan' && !touchMoved && e.changedTouches.length === 1) {
+    // Auto-close layer popover when tapping map on narrow/mobile
+    if (window.innerWidth < 1160) setLayerPopover(false);
+    const t = e.changedTouches[0];
+    const rect = canvas.getBoundingClientRect();
+    const sx = t.clientX - rect.left;
+    const sy = t.clientY - rect.top;
+    const st = hitTestStation(sx, sy, 26);
+    if (st) {
+      selectRegion('station', st.id, true);
+    } else {
+      const [ax, ay] = screenToAlbers(sx, sy);
+      const prov = hitTestProvince(ax, ay);
+      if (prov) selectRegion('province', prov.adcode, true);
+      else hideMobilePeek();
+    }
+  }
+  if (e.touches.length === 0) touchMode = null;
+}, { passive: true });
 
 // ==================== LEGEND & UI UPDATES ====================
 function updateLegend() {
@@ -2406,13 +2767,45 @@ function setDay(idx) {
   state.mapDirty = true;
   syncTimelineUI();
   renderSidePanel();
+  updateMobilePeek();
 }
 
-function selectRegion(type, id) {
+function selectRegion(type, id, fromMapInteraction = false) {
   state.selectedType = type;
   state.selectedId = id;
   document.getElementById('resetNationBtn').style.display = type === 'nation' ? 'none' : 'inline-block';
   renderSidePanel();
+  if (fromMapInteraction && type !== 'nation') {
+    if (isMobilePortrait()) {
+      updateMobilePeek(true);
+    } else if (isOverlayDrawer() && sidePanel.classList.contains('collapsed')) {
+      setSidePanelOpen(true);
+    }
+  } else if (type === 'nation') {
+    hideMobilePeek();
+  }
+}
+
+function updateMobilePeek(forceShow = false) {
+  const peek = document.getElementById('mobilePeek');
+  if (!peek) return;
+  if (!isMobilePortrait() || state.selectedType === 'nation') {
+    peek.classList.remove('visible');
+    return;
+  }
+  if (!forceShow && !peek.classList.contains('visible')) return;
+  const s = getSelectedSeries();
+  const d = state.dayIndex;
+  const wx = wmoInfo(s.code[d], s.rain[d], s.snow[d]);
+  document.getElementById('peekTitle').textContent = `${s.title} · ${wx.icon} ${wx.text}`;
+  const rainSnow = s.snow[d] >= 0.1 ? `降雪 ${s.snow[d].toFixed(1)}cm`
+                 : (s.rain[d] >= 0.2 ? `降雨 ${s.rain[d].toFixed(1)}mm` : `湿度 ${s.hum[d]}%`);
+  document.getElementById('peekSub').textContent = `均温 ${s.tmean[d]}°C · 高/低 ${s.tmax[d]}°/${s.tmin[d]}° · ${rainSnow}`;
+  peek.classList.add('visible');
+}
+function hideMobilePeek() {
+  const peek = document.getElementById('mobilePeek');
+  if (peek) peek.classList.remove('visible');
 }
 
 // ==================== SIDE PANEL: KPI + 14-DAY SVG CHART + RANKINGS ====================
@@ -2840,12 +3233,52 @@ document.querySelectorAll('#sideTabs .tab-btn').forEach(btn => {
   });
 });
 
-// Panel collapse toggle
+// Panel & Layer Popover Controller (Desktop Dock / Medium Drawer / Mobile Bottom Sheet)
 const sidePanel = document.getElementById('sidePanel');
-document.getElementById('panelToggleBtn').addEventListener('click', () => {
-  sidePanel.classList.toggle('collapsed');
-  setTimeout(updateViewportMetrics, 260);
+const drawerBackdrop = document.getElementById('drawerBackdrop');
+const panelToggleBtn = document.getElementById('panelToggleBtn');
+const leftControlsEl = document.getElementById('leftControls');
+const layerToggleBtn = document.getElementById('layerToggleBtn');
+
+function setSidePanelOpen(open) {
+  sidePanel.classList.toggle('collapsed', !open);
+  panelToggleBtn.classList.toggle('active', open);
+  const showBackdrop = open && isOverlayDrawer();
+  drawerBackdrop.classList.toggle('visible', showBackdrop);
+  if (open) hideMobilePeek();
+  if (!isOverlayDrawer()) setTimeout(updateViewportMetrics, 260);
+}
+
+function setLayerPopover(open) {
+  leftControlsEl.classList.toggle('hidden', !open);
+  layerToggleBtn.classList.toggle('active', open);
+  if (window.innerWidth >= 1160) updateViewportMetrics();
+}
+
+panelToggleBtn.addEventListener('click', () => {
+  const willOpen = sidePanel.classList.contains('collapsed');
+  if (willOpen && window.innerWidth < 1160) setLayerPopover(false);
+  setSidePanelOpen(willOpen);
 });
+document.getElementById('drawerCloseBtn').addEventListener('click', () => setSidePanelOpen(false));
+document.getElementById('sheetHandle').addEventListener('click', () => setSidePanelOpen(false));
+drawerBackdrop.addEventListener('click', () => setSidePanelOpen(false));
+
+layerToggleBtn.addEventListener('click', () => {
+  setLayerPopover(leftControlsEl.classList.contains('hidden'));
+});
+
+document.getElementById('peekOpenBtn').addEventListener('click', () => {
+  hideMobilePeek();
+  setSidePanelOpen(true);
+});
+document.getElementById('peekCloseBtn').addEventListener('click', hideMobilePeek);
+
+function applyInitialResponsiveState() {
+  const overlay = isOverlayDrawer();
+  setSidePanelOpen(!overlay);
+  setLayerPopover(window.innerWidth >= 1160);
+}
 
 // Search box datalist
 const cityOptions = document.getElementById('cityOptions');
@@ -2866,10 +3299,15 @@ document.getElementById('citySearch').addEventListener('change', function() {
 
 // Live Online Refresh from Open-Meteo (Past 7d + Today + Forecast 14d)
 async function refreshLiveWeather(silent = false) {
-  const btn = document.getElementById('liveRefreshBtn');
-  btn.disabled = true;
-  const orig = '🔄 实时更新';
-  if (!silent) btn.textContent = '拉取中...';
+  const btns = [document.getElementById('liveRefreshBtn'), document.getElementById('topRefreshBtn')].filter(Boolean);
+  btns.forEach(b => { b.disabled = true; });
+  const setBtnText = (fullTxt, shortTxt) => {
+    const b1 = document.getElementById('liveRefreshBtn');
+    const b2 = document.getElementById('topRefreshBtn');
+    if (b1) b1.textContent = fullTxt;
+    if (b2) b2.innerHTML = `${shortTxt}<span class="hdr-label-full"> ${fullTxt.replace(/^🔄\s*/, '')}</span>`;
+  };
+  if (!silent) setBtnText('拉取中...', '⏳');
   try {
     const sts = WEATHER_DATA.stations;
     const vars = 'weather_code,temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,rain_sum,snowfall_sum,wind_speed_10m_max,relative_humidity_2m_mean';
@@ -2906,18 +3344,25 @@ async function refreshLiveWeather(silent = false) {
       WEATHER_DATA.todayIndex = 7;
       WEATHER_DATA.todayDate = newDates[7];
       document.getElementById('dateRangeSubtitle').textContent =
-        `${newDates[0]} 至 ${newDates[newDates.length - 1]} · 前1周实况 + 后2周预报 (已实时同步)`;
+        `${newDates[0]} 至 ${newDates[newDates.length - 1]} · 前1周实况 + 后2周预报 (已同步)`;
       buildTimelineUI();
       setDay(7);
     }
-    btn.textContent = '✓ 已更新';
-    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2200);
+    setBtnText('✓ 已更新', '✓');
+    setTimeout(() => {
+      setBtnText('🔄 实时更新', '🔄');
+      btns.forEach(b => { b.disabled = false; });
+    }, 2200);
   } catch (err) {
-    if (!silent) btn.textContent = '离线模式';
-    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2200);
+    if (!silent) setBtnText('离线模式', '⚠️');
+    setTimeout(() => {
+      setBtnText('🔄 实时更新', '🔄');
+      btns.forEach(b => { b.disabled = false; });
+    }, 2200);
   }
 }
 document.getElementById('liveRefreshBtn').addEventListener('click', () => refreshLiveWeather(false));
+document.getElementById('topRefreshBtn').addEventListener('click', () => refreshLiveWeather(false));
 
 // Keyboard shortcuts: Space to Play/Pause, Left/Right arrows to step days
 window.addEventListener('keydown', e => {
@@ -2936,11 +3381,20 @@ window.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('resize', updateViewportMetrics);
+let prevOverlayMode = isOverlayDrawer();
+window.addEventListener('resize', () => {
+  const curOverlay = isOverlayDrawer();
+  if (curOverlay !== prevOverlayMode) {
+    prevOverlayMode = curOverlay;
+    applyInitialResponsiveState();
+  }
+  updateViewportMetrics();
+});
 
 // ==================== BOOTSTRAP ====================
 document.getElementById('dateRangeSubtitle').textContent =
-  `${WEATHER_DATA.dates[0]} 至 ${WEATHER_DATA.dates[WEATHER_DATA.dates.length - 1]} · 前1周实况 + 后2周预报 (66站)`;
+  `${WEATHER_DATA.dates[0]} 至 ${WEATHER_DATA.dates[WEATHER_DATA.dates.length - 1]} · 前1周实况 + 后2周预报`;
+applyInitialResponsiveState();
 updateViewportMetrics();
 updateLegend();
 buildTimelineUI();
