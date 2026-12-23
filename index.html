@@ -85,12 +85,15 @@
       </div>
     </div>
 
-    <!-- Bottom Left: Zoom & Color Legend -->
+    <!-- Bottom Left: Live Cursor Coords + Zoom & Color Legend -->
     <div class="map-bottom-left" id="mapBottomLeft">
-      <div class="zoom-stack">
-        <button class="icon-btn" id="zoomInBtn" title="放大">＋</button>
-        <button class="icon-btn" id="zoomOutBtn" title="缩小">－</button>
-        <button class="icon-btn" id="zoomResetBtn" title="复位视角">⟲</button>
+      <div class="bottom-tools-row">
+        <div class="zoom-stack">
+          <button class="icon-btn" id="zoomInBtn" title="放大">＋</button>
+          <button class="icon-btn" id="zoomOutBtn" title="缩小">－</button>
+          <button class="icon-btn" id="zoomResetBtn" title="复位视角">⟲</button>
+        </div>
+        <div class="coord-pill" id="coordPill">移动鼠标查看经纬度</div>
       </div>
 
       <div class="legend-card">

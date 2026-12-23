@@ -318,16 +318,36 @@ html, body {
 .toggle-item.on .switch { background: rgba(56, 189, 248, 0.65); }
 .toggle-item.on .switch::after { transform: translateX(13px); background: #fff; }
 
-/* Bottom Left: Zoom & Color Legend */
+/* Bottom Left: Zoom, Live Coords & Color Legend */
 .map-bottom-left {
   position: absolute;
   left: 12px;
   bottom: 82px;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   z-index: 18;
   pointer-events: none;
+}
+.bottom-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.coord-pill {
+  pointer-events: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
 }
 .zoom-stack {
   pointer-events: auto;
@@ -1011,6 +1031,7 @@ html, body {
     align-items: flex-start;
     gap: 5px;
   }
+  .coord-pill { display: none; }
   .zoom-stack { padding: 3px; }
   .icon-btn { width: 26px; height: 26px; font-size: 13px; }
   .legend-card { min-width: 172px; max-width: calc(100vw - 102px); padding: 6px 9px; }
